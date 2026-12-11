@@ -1,7 +1,10 @@
 Shader_Program_Metadata.{
-    immediate_mode_support = false,
+    name = "Camera_Infinite_Grid",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/camera_infinite_grid.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/camera_infinite_grid.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/infinite_grid", name = "grid_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/infinite_grid", name = "grid_fragment_shader"},
+    embed_shader_sources = true,
     vertex_shader_supplies_geometry = true,
     vertex_count = 6,
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/infinite_grid.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/infinite_grid.frag"
 }

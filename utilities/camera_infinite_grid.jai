@@ -32,23 +32,23 @@ render :: (using grid: *Camera_Infinite_Grid,
            grid_size: float32 = 100.0,
            place_at_far_depth := false) {
 
-    gl_set_active_shader_program(renderer.shader_program_gl_handle);
+    gl_bind_shader_program(renderer.shader_program_gl_handle);
 
     // The grid is an overlay over the completed scene depth. LEQUAL lets the
     // far-plane orthographic grid appear over cleared depth while all scene
     // geometry remains in front of it.
-    gl_discard_fragments_that_fail_depth_test(true);
-    gl_set_depth_test_pass_condition(GL_LEQUAL);
-    gl_set_depth_writes_enabled(GL_FALSE);
+    gl_discard_fragments_that_fail_depth_test();
+    gl_set_depth_test_pass_condition(.LESS_OR_EQUAL);
+    gl_set_depth_writes(GL_FALSE);
     gl_enable_blending();
-    gl_set_blend_function(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    gl_set_blend_equation_factors(.SRC_ALPHA, .ONE_MINUS_SRC_ALPHA);
 
-    set_camera_to_clip_uniform(*renderer, camera_to_clip);
-    set_world_to_camera_uniform(*renderer, world_to_camera);
-    set_camera_position_uniform(*renderer, camera_position);
-    set_grid_size_uniform(*renderer, grid_size);
-    set_grid_plane_uniform(*renderer, cast(s32) plane);
-    set_grid_at_far_depth_uniform(*renderer, place_at_far_depth);
+    set_uniform(*renderer, *renderer.uniform_bindings.camera_to_clip, camera_to_clip);
+    set_uniform(*renderer, *renderer.uniform_bindings.world_to_camera, world_to_camera);
+    set_uniform(*renderer, *renderer.uniform_bindings.camera_position, camera_position);
+    set_uniform(*renderer, *renderer.uniform_bindings.grid_size, grid_size);
+    set_uniform(*renderer, *renderer.uniform_bindings.grid_plane, cast(s32) plane);
+    set_uniform(*renderer, *renderer.uniform_bindings.grid_at_far_depth, place_at_far_depth);
 
     // bind the empty vao and draw 6 vertices (two triangles).
     // the vertex shader uses gl_vertexid to index into hardcoded
@@ -56,9 +56,9 @@ render :: (using grid: *Camera_Infinite_Grid,
     gl_bind_vertex_array(renderer.vertex_attribute_array_gl_handle);
 
     if place_at_far_depth {
-        set_grid_clip_depth_offset_uniform(*renderer, 0.0);
-        set_grid_pass_alpha_uniform(*renderer, 1.0);
-        gl_draw_vertices_from_bound_vertex_array(GL_TRIANGLES, 0, 6);
+        set_uniform(*renderer, *renderer.uniform_bindings.grid_clip_depth_offset, 0.0);
+        set_uniform(*renderer, *renderer.uniform_bindings.grid_pass_alpha, 1.0);
+        gl_draw_vertices_from_bound_vertex_array(.TRIANGLES, 0, 6);
     } else {
         for pass_index: 0..GRID_DEPTH_PASS_COUNT - 1 {
             // Four iterations begin at t={0,.25,.5,.75}. Leaving the final
@@ -68,17 +68,17 @@ render :: (using grid: *Camera_Infinite_Grid,
             depth_offset := GRID_CLIP_DEPTH_OFFSET_BACK
                 + (GRID_CLIP_DEPTH_OFFSET_FRONT - GRID_CLIP_DEPTH_OFFSET_BACK) * factor;
             pass_alpha := 1.0 / cast(float32) (1 << pass_index);
-            set_grid_clip_depth_offset_uniform(*renderer, depth_offset);
-            set_grid_pass_alpha_uniform(*renderer, pass_alpha);
-            gl_draw_vertices_from_bound_vertex_array(GL_TRIANGLES, 0, 6);
+            set_uniform(*renderer, *renderer.uniform_bindings.grid_clip_depth_offset, depth_offset);
+            set_uniform(*renderer, *renderer.uniform_bindings.grid_pass_alpha, pass_alpha);
+            gl_draw_vertices_from_bound_vertex_array(.TRIANGLES, 0, 6);
         }
     }
 
-    gl_bind_vertex_array(0);
-    gl_clear_active_shader_program();
+    gl_unbind_vertex_array();
+    gl_unbind_shader_program();
 
     // Restore the standard scene-rendering state expected by later passes.
-    gl_set_depth_writes_enabled(GL_TRUE);
-    gl_set_depth_test_pass_condition(GL_LESS);
+    gl_set_depth_writes(GL_TRUE);
+    gl_set_depth_test_pass_condition(.LESS);
     gl_disable_blending();
 }

@@ -1,111 +1,33 @@
 // auto-generated renderer for shader: Transform_MSDF_Text
 // do not edit manually.
 
-
-Transform_MSDF_Text_Renderable :: struct {
-    indices : [..] u32;
-    object_index : u32;
-
-    positions: [..] Vector3;
-    texture_coordinates: [..] Vector2;
-
+#scope_file
+Uniform_Bindings :: struct {
+    transform: Cached_Uniform(Matrix4);
+    texture_sampler: Cached_Uniform(GL_Texture_Unit);
+    screen_pixels_per_distance_range: Cached_Uniform(float32);
 }
-
-
-Transform_MSDF_Text_Geometry :: struct {
-    indices : [..] u32;
-    positions: [..] Vector3;
-    texture_coordinates: [..] Vector2;
-}
-
-assign_geometry_copy :: (renderable: *Transform_MSDF_Text_Renderable, geometry: $T/interface Transform_MSDF_Text_Geometry) {
-    array_copy(*renderable.indices, geometry.indices);
-    array_copy(*renderable.positions, geometry.positions);
-    array_copy(*renderable.texture_coordinates, geometry.texture_coordinates);
-}
-
-assign_geometry :: (renderable: *Transform_MSDF_Text_Renderable, geometry: $T/interface Transform_MSDF_Text_Geometry) {
-    renderable.indices = geometry.indices;
-    renderable.positions = geometry.positions;
-    renderable.texture_coordinates = geometry.texture_coordinates;
-}
-
-
-deinit :: (renderable: *Transform_MSDF_Text_Renderable) {
-    array_free(renderable.indices);
-    array_free(renderable.positions);
-    array_free(renderable.texture_coordinates);
-}
-
-/*
-
-so deinit exists but also unbuffer object exists, the difference is that deinit takes in a renderable and frees its CPU-side arrays and resets its transform slot, whereas unbuffer_object only frees the GPU-side virtual allocation, leaving the CPU data intact for potential re-buffering later.
-
-*/
-deinit :: (renderable: *Transform_MSDF_Text_Renderable, renderer: *Transform_MSDF_Text_Renderer) {
-    unbuffer_object(*renderer.psr, renderable.object_index);
-    array_free(renderable.indices);
-    array_free(renderable.positions);
-    array_free(renderable.texture_coordinates);
-}
-
-
-unbuffer_object :: (renderer: *Transform_MSDF_Text_Renderer, renderable: *Transform_MSDF_Text_Renderable) {
-    unbuffer_object(*renderer.psr, renderable.object_index);
-    renderable.object_index = 0;
-}
-
-
-queue_render :: (using renderer: *Transform_MSDF_Text_Renderer, renderable: Transform_MSDF_Text_Renderable) {
-    queue_render(*renderer.psr, renderable.object_index);
-}
-
-// Indices are relative to this buffered object's first vertex.
-update_object_indices :: (renderer : *Transform_MSDF_Text_Renderer, object_index : u32, indices : [] u32) -> bool {
-    return update_object_indices(*renderer.psr, object_index, indices);
-}
-
-update_object_indices :: (renderer : *Transform_MSDF_Text_Renderer, renderable : $T/interface Transform_MSDF_Text_Renderable, indices : [] u32) -> bool {
-    return update_object_indices(renderer, renderable.object_index, indices);
-}
-
-queue_render :: (renderer : *Transform_MSDF_Text_Renderer, object_index : u32) {
-    queue_render(*renderer.psr, object_index);
-}
-
-
-unbuffer_object :: (renderer : *Transform_MSDF_Text_Renderer, object_index : u32) {
-    unbuffer_object(*renderer.psr, object_index);
-}
+#scope_export
 
 
 Transform_MSDF_Text_Renderer :: struct {
     using #as psr : Per_Shader_Renderer = .{max_num_elements_in_each_buffer = 100000};
 
 
-    transform_uniform_location : GLint = -1;
-    texture_sampler_uniform_location : GLint = -1;
+    uniform_bindings: Uniform_Bindings;
 
-    positions_buffer_gl_handle: GLuint;
-    passthrough_texture_coordinates_buffer_gl_handle: GLuint;
+    positions_buffer_gl_handle: GL_Buffer_Handle;
+    passthrough_texture_coordinates_buffer_gl_handle: GL_Buffer_Handle;
 
 
     // immediate-mode buffers
-    immediate_vertex_attribute_array_gl_handle: GLuint;
-    immediate_index_buffer_gl_handle: GLuint;
-    immediate_positions_buffer_gl_handle: GLuint;
-    immediate_passthrough_texture_coordinates_buffer_gl_handle: GLuint;
+    immediate_vertex_attribute_array_gl_handle: GL_Vertex_Array_Handle;
+    immediate_index_buffer_gl_handle: GL_Buffer_Handle;
+    immediate_positions_buffer_gl_handle: GL_Buffer_Handle;
+    immediate_passthrough_texture_coordinates_buffer_gl_handle: GL_Buffer_Handle;
 
 }
 
-
-set_transform_uniform :: (renderer : *Transform_MSDF_Text_Renderer, v: Matrix4) {
-    gl_set_uniform_matrix_4fv_on_active_shader_program(renderer.transform_uniform_location, 1, GL_TRUE, *v.coef[0][0]);
-}
-
-set_texture_sampler_uniform :: (renderer : *Transform_MSDF_Text_Renderer, v: s32) {
-    gl_set_uniform_1i_on_active_shader_program(renderer.texture_sampler_uniform_location, v);
-}
 
 init :: (using renderer : *Transform_MSDF_Text_Renderer) -> bool {
     vertex_shader_source := #run read_entire_file(tprint("%../shaders/out/transform_position_textured.vert", #filepath));
@@ -116,14 +38,14 @@ init :: (using renderer : *Transform_MSDF_Text_Renderer) -> bool {
     init_immediate_buffers(renderer);
 
 
-    transform_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "transform");
-    texture_sampler_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "texture_sampler");
+    cache_uniform_bindings(renderer);
 
     return true;
 }
 
 
 deinit :: (using renderer : *Transform_MSDF_Text_Renderer) {
+    renderer.uniform_bindings=.{};
     deinit(*psr);
 
     gl_delete_buffer(positions_buffer_gl_handle);
@@ -134,6 +56,38 @@ deinit :: (using renderer : *Transform_MSDF_Text_Renderer) {
     gl_delete_buffer(immediate_positions_buffer_gl_handle);
     gl_delete_buffer(immediate_passthrough_texture_coordinates_buffer_gl_handle);
     gl_delete_vertex_array(immediate_vertex_attribute_array_gl_handle);
+}
+
+// Refresh destinations after linking; existing owned CPU values survive a rebind.
+cache_uniform_bindings :: (using renderer:*Transform_MSDF_Text_Renderer) {
+    initialize_sampler_units:=uniform_bindings.texture_sampler.binding.reference.program==0;
+    rebind_cached_uniform(*uniform_bindings.transform,shader_program_gl_handle,"transform");
+    rebind_cached_uniform(*uniform_bindings.texture_sampler,shader_program_gl_handle,"texture_sampler");
+    rebind_cached_uniform(*uniform_bindings.screen_pixels_per_distance_range,shader_program_gl_handle,"screen_pixels_per_distance_range");
+    if initialize_sampler_units {
+    next_unit:GL_Texture_Unit;
+    if gl_uniform_binding_is_valid(renderer.uniform_bindings.texture_sampler.binding) { set_cached_uniform(shader_program_gl_handle,*renderer.uniform_bindings.texture_sampler,next_unit); next_unit += 1; }
+    }
+}
+
+// Draws flush automatically. Call explicitly before a manual draw or native readback.
+flush_uniforms :: (renderer:*Transform_MSDF_Text_Renderer)->bool {
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.transform) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.texture_sampler) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.screen_pixels_per_distance_range) return false;
+    return true;
+}
+
+// Stage one owned value. Draws or flush_uniforms upload pending values.
+set_uniform :: (renderer:*Transform_MSDF_Text_Renderer, uniform:*Cached_Uniform($T), value:T)->bool {
+    return set_cached_uniform(renderer.shader_program_gl_handle,uniform,value);
+}
+
+bind_texture_to_unit_selected_by_sampler_uniform :: (renderer:*Transform_MSDF_Text_Renderer, sampler_uniform:*Cached_Uniform(GL_Texture_Unit), texture_handle:GL_Texture_Handle($Kind)) {
+    // Binding a texture needs the current sampler unit before the draw flush.
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,sampler_uniform) return;
+    if !gl_uniform_binding_is_valid(sampler_uniform.binding) return;
+    gl_bind_texture_to_unit_selected_by_sampler_uniform(renderer.shader_program_gl_handle,gl_native_uniform_location(sampler_uniform.binding),texture_handle);
 }
 
 
@@ -187,29 +141,6 @@ init_immediate_buffers :: (using renderer : *Transform_MSDF_Text_Renderer) {
     gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
 }
 
-
-buffer_object :: (
-    using renderer : *Transform_MSDF_Text_Renderer,
-    renderable : *$T/interface Transform_MSDF_Text_Renderable,
-    budgeter: *GL_Budgeter = null,
-) -> success: bool {
-
-
-    object_index, success := buffer_object(renderer,
-            renderable.indices,
-
-            renderable.positions,
-            renderable.texture_coordinates,
-            budgeter
-    );
-
-    if success {
-        renderable.object_index = object_index;
-
-    };
-    return success;
-}
-
 // todo ability to specify the transform matrix upon buffering?
 buffer_object :: (
         using renderer: *Transform_MSDF_Text_Renderer,
@@ -249,7 +180,7 @@ buffer_object :: (
 
 
 
-    gl_bind_vertex_array(0);
+    gl_unbind_vertex_array();
 
     return index, true;
 }
@@ -273,19 +204,38 @@ rebuffer_object :: (using renderer : *Transform_MSDF_Text_Renderer, renderable :
 
 
     gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
-    gl_bind_vertex_array(0);
+    gl_unbind_vertex_array();
 }
 
-render :: (using renderer : *Transform_MSDF_Text_Renderer, primitive_mode: GLenum = GL_TRIANGLES) {
+// Indices are relative to this buffered object's first vertex.
+update_object_indices :: (renderer : *Transform_MSDF_Text_Renderer, object_index : u32, indices : [] u32) -> bool {
+    return update_object_indices(*renderer.psr, object_index, indices);
+}
+
+update_object_indices :: (renderer : *Transform_MSDF_Text_Renderer, renderable : $T/interface Transform_MSDF_Text_Renderable, indices : [] u32) -> bool {
+    return update_object_indices(renderer, renderable.object_index, indices);
+}
+
+queue_render :: (renderer : *Transform_MSDF_Text_Renderer, object_index : u32) {
+    queue_render(*renderer.psr, object_index);
+}
+
+
+unbuffer_object :: (renderer : *Transform_MSDF_Text_Renderer, object_index : u32) {
+    unbuffer_object(*renderer.psr, object_index);
+}
+
+render :: (using renderer : *Transform_MSDF_Text_Renderer, primitive_mode: GL_Primitive_Topology = .TRIANGLES) {
 
     // todo think about if we should be using temporary storage.
 
-    gl_set_active_shader_program(shader_program_gl_handle);
+    gl_bind_shader_program(shader_program_gl_handle);
 
 
 
     gl_bind_vertex_array(vertex_attribute_array_gl_handle);
     index_count := prepare_index_buffer_for_queued_objects(*renderer.psr);
+    if !flush_uniforms(renderer) {gl_unbind_vertex_array();gl_unbind_shader_program();return;}
     gl_draw_indexed_vertices_from_bound_vertex_array(
         primitive_mode,
         index_count,
@@ -293,8 +243,8 @@ render :: (using renderer : *Transform_MSDF_Text_Renderer, primitive_mode: GLenu
         cast(*void) 0);
     array_reset(*object_indices_to_render_this_frame);
 
-    gl_bind_vertex_array(0);
-    gl_clear_active_shader_program();
+    gl_unbind_vertex_array();
+    gl_unbind_shader_program();
 }
 
 
@@ -307,7 +257,7 @@ immediate_render :: (
 
     assert(indices.count > 0, "No indices to render.");
 
-    gl_set_active_shader_program(shader_program_gl_handle);
+    gl_bind_shader_program(shader_program_gl_handle);
     gl_bind_vertex_array(immediate_vertex_attribute_array_gl_handle);
 
     gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, immediate_positions_buffer_gl_handle);
@@ -320,10 +270,11 @@ immediate_render :: (
     gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, immediate_index_buffer_gl_handle);
     gl_update_subdata_in_buffer_bound_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, 0, indices.count * size_of(u32), indices.data);
 
-    gl_draw_indexed_vertices_from_bound_vertex_array(GL_TRIANGLES, xx indices.count, GL_UNSIGNED_INT, cast(*void) 0);
+    if !flush_uniforms(renderer) {gl_unbind_vertex_array();gl_unbind_shader_program();return;}
+    gl_draw_indexed_vertices_from_bound_vertex_array(.TRIANGLES, xx indices.count, GL_UNSIGNED_INT, cast(*void) 0);
 
-    gl_bind_vertex_array(0);
-    gl_clear_active_shader_program();
+    gl_unbind_vertex_array();
+    gl_unbind_shader_program();
 }
 
 
@@ -333,4 +284,86 @@ immediate_render :: (using renderer : *Transform_MSDF_Text_Renderer, geometry : 
             geometry.positions,
             geometry.texture_coordinates
     );
+}
+
+
+Transform_MSDF_Text_Renderable :: struct {
+    indices : [..] u32;
+    object_index : u32;
+
+    positions: [..] Vector3;
+    texture_coordinates: [..] Vector2;
+
+}
+
+
+Transform_MSDF_Text_Geometry :: struct {
+    indices : [..] u32;
+    positions: [..] Vector3;
+    texture_coordinates: [..] Vector2;
+}
+
+assign_geometry_copy :: (renderable: *Transform_MSDF_Text_Renderable, geometry: $T/interface Transform_MSDF_Text_Geometry) {
+    array_copy(*renderable.indices, geometry.indices);
+    array_copy(*renderable.positions, geometry.positions);
+    array_copy(*renderable.texture_coordinates, geometry.texture_coordinates);
+}
+
+assign_geometry :: (renderable: *Transform_MSDF_Text_Renderable, geometry: $T/interface Transform_MSDF_Text_Geometry) {
+    renderable.indices = geometry.indices;
+    renderable.positions = geometry.positions;
+    renderable.texture_coordinates = geometry.texture_coordinates;
+}
+
+
+deinit :: (renderable: *Transform_MSDF_Text_Renderable) {
+    array_free(renderable.indices);
+    array_free(renderable.positions);
+    array_free(renderable.texture_coordinates);
+}
+
+/*
+
+so deinit exists but also unbuffer object exists, the difference is that deinit takes in a renderable and frees its CPU-side arrays and resets its transform slot, whereas unbuffer_object only frees the GPU-side virtual allocation, leaving the CPU data intact for potential re-buffering later.
+
+*/
+deinit :: (renderable: *Transform_MSDF_Text_Renderable, renderer: *Transform_MSDF_Text_Renderer) {
+    unbuffer_object(*renderer.psr, renderable.object_index);
+    array_free(renderable.indices);
+    array_free(renderable.positions);
+    array_free(renderable.texture_coordinates);
+}
+
+
+buffer_object :: (
+    using renderer : *Transform_MSDF_Text_Renderer,
+    renderable : *$T/interface Transform_MSDF_Text_Renderable,
+    budgeter: *GL_Budgeter = null,
+) -> success: bool {
+
+
+    object_index, success := buffer_object(renderer,
+            renderable.indices,
+
+            renderable.positions,
+            renderable.texture_coordinates,
+            budgeter
+    );
+
+    if success {
+        renderable.object_index = object_index;
+
+    };
+    return success;
+}
+
+
+unbuffer_object :: (renderer: *Transform_MSDF_Text_Renderer, renderable: *Transform_MSDF_Text_Renderable) {
+    unbuffer_object(*renderer.psr, renderable.object_index);
+    renderable.object_index = 0;
+}
+
+
+queue_render :: (using renderer: *Transform_MSDF_Text_Renderer, renderable: Transform_MSDF_Text_Renderable) {
+    queue_render(*renderer.psr, renderable.object_index);
 }

@@ -1,11 +1,12 @@
 #version 330 core
+#include "../../../virtual_gpu_rendering/glsl/better_api.glsl"
 
 in vec2 texture_coordinate;
 in vec4 rgba_color;
 
 // The MSDF atlas texture: each channel (R, G, B) encodes signed distance
 // to a different set of glyph edges. Sampling gives three distances.
-uniform sampler2D texture_sampler;
+uniform TextureUnitSampler2D texture_sampler;
 
 // How many screen pixels the distance field transition spans.
 // Computed as: distance_range * (font_size_pixels / atlas_em_size_pixels)

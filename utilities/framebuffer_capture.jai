@@ -9,10 +9,9 @@ gl_write_bound_read_framebuffer_png :: (path: string, width: s32, height: s32) -
     pixels: [..] u8;
     defer array_free(pixels);
     array_resize(*pixels,cast(int) width*height*3);
-    alignment: GLint;
-    gl_get_integer_state_parameter(GL_PACK_ALIGNMENT,*alignment);
-    gl_set_pixel_readback_row_alignment(1);
-    defer gl_set_pixel_readback_row_alignment(alignment);
+    changes:=gl_start_state_recording();
+    defer gl_restore_state_changes(changes);
+    gl_set_integer_pixel_storage_parameter(GL_PACK_ALIGNMENT,1);
     gl_read_pixels_from_bound_read_framebuffer(0,0,xx width,xx height,GL_RGB,GL_UNSIGNED_BYTE,pixels.data);
     for row: 0..height/2-1 {
         for col: 0..width*3-1 swap(*pixels[row*width*3+col],*pixels[(height-row-1)*width*3+col]);

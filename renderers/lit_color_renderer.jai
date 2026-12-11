@@ -1,6 +1,228 @@
 // auto-generated renderer for shader: Lit_Color
 // do not edit manually.
 
+#scope_file
+Uniform_Bindings :: struct {
+    angle: Cached_Uniform(float32);
+    camera_position: Cached_Uniform(Vector3);
+    light_direction: Cached_Uniform(Vector3);
+    ambient: Cached_Uniform(float32);
+}
+#scope_export
+
+
+Lit_Color_Renderer :: struct {
+    using #as psr : Per_Shader_Renderer = .{max_num_elements_in_each_buffer = 100000};
+
+
+    uniform_bindings: Uniform_Bindings;
+
+    positions_buffer_gl_handle: GL_Buffer_Handle;
+    normals_buffer_gl_handle: GL_Buffer_Handle;
+    colors_buffer_gl_handle: GL_Buffer_Handle;
+
+
+}
+
+
+init :: (using renderer : *Lit_Color_Renderer) -> bool {
+    vertex_shader_source := #run read_entire_file(tprint("%../shaders/generated/lit_color.vert", #filepath));
+    fragment_shader_source := #run read_entire_file(tprint("%../shaders/generated/lit_color.frag", #filepath));
+
+    if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
+    init_buffers_no_data(renderer);
+
+
+    cache_uniform_bindings(renderer);
+
+    return true;
+}
+
+
+deinit :: (using renderer : *Lit_Color_Renderer) {
+    renderer.uniform_bindings=.{};
+    deinit(*psr);
+
+    gl_delete_buffer(positions_buffer_gl_handle);
+    gl_delete_buffer(normals_buffer_gl_handle);
+    gl_delete_buffer(colors_buffer_gl_handle);
+}
+
+// Refresh destinations after linking; existing owned CPU values survive a rebind.
+cache_uniform_bindings :: (using renderer:*Lit_Color_Renderer) {
+    rebind_cached_uniform(*uniform_bindings.angle,shader_program_gl_handle,"angle");
+    rebind_cached_uniform(*uniform_bindings.camera_position,shader_program_gl_handle,"camera_position");
+    rebind_cached_uniform(*uniform_bindings.light_direction,shader_program_gl_handle,"light_direction");
+    rebind_cached_uniform(*uniform_bindings.ambient,shader_program_gl_handle,"ambient");
+}
+
+// Draws flush automatically. Call explicitly before a manual draw or native readback.
+flush_uniforms :: (renderer:*Lit_Color_Renderer)->bool {
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.angle) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.camera_position) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.light_direction) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.ambient) return false;
+    return true;
+}
+
+// Stage one owned value. Draws or flush_uniforms upload pending values.
+set_uniform :: (renderer:*Lit_Color_Renderer, uniform:*Cached_Uniform($T), value:T)->bool {
+    return set_cached_uniform(renderer.shader_program_gl_handle,uniform,value);
+}
+
+bind_texture_to_unit_selected_by_sampler_uniform :: (renderer:*Lit_Color_Renderer, sampler_uniform:*Cached_Uniform(GL_Texture_Unit), texture_handle:GL_Texture_Handle($Kind)) {
+    // Binding a texture needs the current sampler unit before the draw flush.
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,sampler_uniform) return;
+    if !gl_uniform_binding_is_valid(sampler_uniform.binding) return;
+    gl_bind_texture_to_unit_selected_by_sampler_uniform(renderer.shader_program_gl_handle,gl_native_uniform_location(sampler_uniform.binding),texture_handle);
+}
+
+
+
+init_buffers_no_data :: (using apcr : *Lit_Color_Renderer) { // todo change renderer name
+
+    vertex_attribute_array_gl_handle = gl_create_vertex_array();
+    gl_bind_vertex_array(vertex_attribute_array_gl_handle);
+
+
+
+    index_buffer_gl_handle = gl_create_buffer();
+    gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, index_buffer_gl_handle);
+    // note: it's probably wrong to use  max_num_elements_in_each_buffer because as noted before the number of indices
+    // could be larger than this value if we try and render all objects, but we won't care about that until it's a problem.
+    gl_allocate_storage_for_buffer_bound_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, size_of(u32) * max_num_elements_in_each_buffer, null, GL_DYNAMIC_DRAW);
+    index_buffer_capacity_in_indices = cast(int) max_num_elements_in_each_buffer;
+    // note: we don't have to init the vertex attribute for indices because they used in the shader program for rendering, they're just used during glDrawElements.
+
+    generate_buffer_for_vertex_attribute(*positions_buffer_gl_handle, Vector3, max_num_elements_in_each_buffer);
+    init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, positions_buffer_gl_handle, "position", 3, GL_FLOAT, GL_FALSE, 0, null);
+
+    generate_buffer_for_vertex_attribute(*normals_buffer_gl_handle, Vector3, max_num_elements_in_each_buffer);
+    init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, normals_buffer_gl_handle, "normal", 3, GL_FLOAT, GL_FALSE, 0, null);
+
+    generate_buffer_for_vertex_attribute(*colors_buffer_gl_handle, Vector3, max_num_elements_in_each_buffer);
+    init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, colors_buffer_gl_handle, "color", 3, GL_FLOAT, GL_FALSE, 0, null);
+
+
+
+	gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
+}
+
+// todo ability to specify the transform matrix upon buffering?
+buffer_object :: (
+        using renderer: *Lit_Color_Renderer,
+        indices : [] u32,
+        positions : [] Vector3,
+        normals : [] Vector3,
+        colors : [] Vector3,
+
+        budgeter: *GL_Budgeter = null
+
+        ) -> object_index: u32, success: bool {
+
+    /*
+    note: we use the positions as count, becaues that is the actual data that needs to be in the buffer
+    the indices use duplicates sometimes to refer to the same vertex multiple times.
+    */
+    length := positions.count;
+    if length == 0 { return 0, false; }
+    index, success := allocate_buffered_object(*renderer.psr, cast(u32) length, indices);
+    if !success {
+        log("ran out of virtual memory");
+        return 0, false;
+    }
+
+
+
+    gl_bind_vertex_array(vertex_attribute_array_gl_handle);
+
+
+    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, positions_buffer_gl_handle);
+    gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(Vector3), positions.count * size_of(Vector3), positions.data);
+
+
+
+    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, normals_buffer_gl_handle);
+    gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(Vector3), normals.count * size_of(Vector3), normals.data);
+
+
+
+    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, colors_buffer_gl_handle);
+    gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(Vector3), colors.count * size_of(Vector3), colors.data);
+
+
+
+
+    gl_unbind_vertex_array();
+
+    return index, true;
+}
+
+/*
+
+so this function is kinda sketchy right now, you can only rebuffer an object if it takes up the exact same size,
+if you're rebuffering things and using up more space then you did before you'll start having undefined behavior in rendering and things
+will go off the rails.
+
+*/
+rebuffer_object :: (using renderer : *Lit_Color_Renderer, renderable : $T/interface Lit_Color_Renderable) {
+
+    gl_bind_vertex_array(vertex_attribute_array_gl_handle);
+
+    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, positions_buffer_gl_handle);
+    gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, renderable.object_index * size_of(Vector3), renderable.positions.count * size_of(Vector3), renderable.positions.data);
+
+    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, normals_buffer_gl_handle);
+    gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, renderable.object_index * size_of(Vector3), renderable.normals.count * size_of(Vector3), renderable.normals.data);
+
+    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, colors_buffer_gl_handle);
+    gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, renderable.object_index * size_of(Vector3), renderable.colors.count * size_of(Vector3), renderable.colors.data);
+
+
+    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
+    gl_unbind_vertex_array();
+}
+
+// Indices are relative to this buffered object's first vertex.
+update_object_indices :: (renderer : *Lit_Color_Renderer, object_index : u32, indices : [] u32) -> bool {
+    return update_object_indices(*renderer.psr, object_index, indices);
+}
+
+update_object_indices :: (renderer : *Lit_Color_Renderer, renderable : $T/interface Lit_Color_Renderable, indices : [] u32) -> bool {
+    return update_object_indices(renderer, renderable.object_index, indices);
+}
+
+queue_render :: (renderer : *Lit_Color_Renderer, object_index : u32) {
+    queue_render(*renderer.psr, object_index);
+}
+
+
+unbuffer_object :: (renderer : *Lit_Color_Renderer, object_index : u32) {
+    unbuffer_object(*renderer.psr, object_index);
+}
+
+render :: (using renderer : *Lit_Color_Renderer, primitive_mode: GL_Primitive_Topology = .TRIANGLES) {
+
+    // todo think about if we should be using temporary storage.
+
+    gl_bind_shader_program(shader_program_gl_handle);
+
+
+
+    gl_bind_vertex_array(vertex_attribute_array_gl_handle);
+    index_count := prepare_index_buffer_for_queued_objects(*renderer.psr);
+    if !flush_uniforms(renderer) {gl_unbind_vertex_array();gl_unbind_shader_program();return;}
+    gl_draw_indexed_vertices_from_bound_vertex_array(
+        primitive_mode,
+        index_count,
+        GL_UNSIGNED_INT,
+        cast(*void) 0);
+    array_reset(*object_indices_to_render_this_frame);
+
+    gl_unbind_vertex_array();
+    gl_unbind_shader_program();
+}
+
 
 Lit_Color_Renderable :: struct {
     indices : [..] u32;
@@ -56,125 +278,6 @@ deinit :: (renderable: *Lit_Color_Renderable, renderer: *Lit_Color_Renderer) {
 }
 
 
-unbuffer_object :: (renderer: *Lit_Color_Renderer, renderable: *Lit_Color_Renderable) {
-    unbuffer_object(*renderer.psr, renderable.object_index);
-    renderable.object_index = 0;
-}
-
-
-queue_render :: (using renderer: *Lit_Color_Renderer, renderable: Lit_Color_Renderable) {
-    queue_render(*renderer.psr, renderable.object_index);
-}
-
-// Indices are relative to this buffered object's first vertex.
-update_object_indices :: (renderer : *Lit_Color_Renderer, object_index : u32, indices : [] u32) -> bool {
-    return update_object_indices(*renderer.psr, object_index, indices);
-}
-
-update_object_indices :: (renderer : *Lit_Color_Renderer, renderable : $T/interface Lit_Color_Renderable, indices : [] u32) -> bool {
-    return update_object_indices(renderer, renderable.object_index, indices);
-}
-
-queue_render :: (renderer : *Lit_Color_Renderer, object_index : u32) {
-    queue_render(*renderer.psr, object_index);
-}
-
-
-unbuffer_object :: (renderer : *Lit_Color_Renderer, object_index : u32) {
-    unbuffer_object(*renderer.psr, object_index);
-}
-
-
-Lit_Color_Renderer :: struct {
-    using #as psr : Per_Shader_Renderer = .{max_num_elements_in_each_buffer = 100000};
-
-
-    angle_uniform_location : GLint = -1;
-    camera_position_uniform_location : GLint = -1;
-    light_direction_uniform_location : GLint = -1;
-    ambient_uniform_location : GLint = -1;
-
-    positions_buffer_gl_handle: GLuint;
-    normals_buffer_gl_handle: GLuint;
-    colors_buffer_gl_handle: GLuint;
-
-
-}
-
-
-set_angle_uniform :: (renderer : *Lit_Color_Renderer, v: float32) {
-    gl_set_uniform_1f_on_active_shader_program(renderer.angle_uniform_location, v);
-}
-
-set_camera_position_uniform :: (renderer : *Lit_Color_Renderer, v: Vector3) {
-    gl_set_uniform_3f_on_active_shader_program(renderer.camera_position_uniform_location, v.x, v.y, v.z);
-}
-
-set_light_direction_uniform :: (renderer : *Lit_Color_Renderer, v: Vector3) {
-    gl_set_uniform_3f_on_active_shader_program(renderer.light_direction_uniform_location, v.x, v.y, v.z);
-}
-
-set_ambient_uniform :: (renderer : *Lit_Color_Renderer, v: float32) {
-    gl_set_uniform_1f_on_active_shader_program(renderer.ambient_uniform_location, v);
-}
-
-init :: (using renderer : *Lit_Color_Renderer) -> bool {
-    vertex_shader_source := #run read_entire_file(tprint("%../shaders/generated/lit_color.vert", #filepath));
-    fragment_shader_source := #run read_entire_file(tprint("%../shaders/generated/lit_color.frag", #filepath));
-
-    if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
-    init_buffers_no_data(renderer);
-
-
-    angle_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "angle");
-    camera_position_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "camera_position");
-    light_direction_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "light_direction");
-    ambient_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "ambient");
-
-    return true;
-}
-
-
-deinit :: (using renderer : *Lit_Color_Renderer) {
-    deinit(*psr);
-
-    gl_delete_buffer(positions_buffer_gl_handle);
-    gl_delete_buffer(normals_buffer_gl_handle);
-    gl_delete_buffer(colors_buffer_gl_handle);
-}
-
-
-
-init_buffers_no_data :: (using apcr : *Lit_Color_Renderer) { // todo change renderer name
-
-    vertex_attribute_array_gl_handle = gl_create_vertex_array();
-    gl_bind_vertex_array(vertex_attribute_array_gl_handle);
-
-
-
-    index_buffer_gl_handle = gl_create_buffer();
-    gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, index_buffer_gl_handle);
-    // note: it's probably wrong to use  max_num_elements_in_each_buffer because as noted before the number of indices
-    // could be larger than this value if we try and render all objects, but we won't care about that until it's a problem.
-    gl_allocate_storage_for_buffer_bound_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, size_of(u32) * max_num_elements_in_each_buffer, null, GL_DYNAMIC_DRAW);
-    index_buffer_capacity_in_indices = cast(int) max_num_elements_in_each_buffer;
-    // note: we don't have to init the vertex attribute for indices because they used in the shader program for rendering, they're just used during glDrawElements.
-
-    generate_buffer_for_vertex_attribute(*positions_buffer_gl_handle, Vector3, max_num_elements_in_each_buffer);
-    init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, positions_buffer_gl_handle, "position", 3, GL_FLOAT, GL_FALSE, 0, null);
-
-    generate_buffer_for_vertex_attribute(*normals_buffer_gl_handle, Vector3, max_num_elements_in_each_buffer);
-    init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, normals_buffer_gl_handle, "normal", 3, GL_FLOAT, GL_FALSE, 0, null);
-
-    generate_buffer_for_vertex_attribute(*colors_buffer_gl_handle, Vector3, max_num_elements_in_each_buffer);
-    init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, colors_buffer_gl_handle, "color", 3, GL_FLOAT, GL_FALSE, 0, null);
-
-
-
-	gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
-}
-
-
 buffer_object :: (
     using renderer : *Lit_Color_Renderer,
     renderable : *$T/interface Lit_Color_Renderable,
@@ -198,98 +301,13 @@ buffer_object :: (
     return success;
 }
 
-// todo ability to specify the transform matrix upon buffering?
-buffer_object :: (
-        using renderer: *Lit_Color_Renderer,
-        indices : [] u32,
-        positions : [] Vector3,
-        normals : [] Vector3,
-        colors : [] Vector3,
 
-        budgeter: *GL_Budgeter = null
-
-        ) -> object_index: u32, success: bool {
-
-    /*
-    note: we use the positions as count, becaues that is the actual data that needs to be in the buffer
-    the indices use duplicates sometimes to refer to the same vertex multiple times.
-    */
-    length := positions.count;
-    if length == 0 { return 0, false; }
-    index, success := allocate_buffered_object(*renderer.psr, cast(u32) length, indices);
-    if !success {
-        log("ran out of virtual memory");
-        return 0, false;
-    }
-
-
-
-    gl_bind_vertex_array(vertex_attribute_array_gl_handle);
-
-
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, positions_buffer_gl_handle);
-    gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(Vector3), positions.count * size_of(Vector3), positions.data);
-
-
-
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, normals_buffer_gl_handle);
-    gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(Vector3), normals.count * size_of(Vector3), normals.data);
-
-
-
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, colors_buffer_gl_handle);
-    gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(Vector3), colors.count * size_of(Vector3), colors.data);
-
-
-
-
-    gl_bind_vertex_array(0);
-
-    return index, true;
+unbuffer_object :: (renderer: *Lit_Color_Renderer, renderable: *Lit_Color_Renderable) {
+    unbuffer_object(*renderer.psr, renderable.object_index);
+    renderable.object_index = 0;
 }
 
-/*
 
-so this function is kinda sketchy right now, you can only rebuffer an object if it takes up the exact same size,
-if you're rebuffering things and using up more space then you did before you'll start having undefined behavior in rendering and things
-will go off the rails.
-
-*/
-rebuffer_object :: (using renderer : *Lit_Color_Renderer, renderable : $T/interface Lit_Color_Renderable) {
-
-    gl_bind_vertex_array(vertex_attribute_array_gl_handle);
-
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, positions_buffer_gl_handle);
-    gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, renderable.object_index * size_of(Vector3), renderable.positions.count * size_of(Vector3), renderable.positions.data);
-
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, normals_buffer_gl_handle);
-    gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, renderable.object_index * size_of(Vector3), renderable.normals.count * size_of(Vector3), renderable.normals.data);
-
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, colors_buffer_gl_handle);
-    gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, renderable.object_index * size_of(Vector3), renderable.colors.count * size_of(Vector3), renderable.colors.data);
-
-
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
-    gl_bind_vertex_array(0);
-}
-
-render :: (using renderer : *Lit_Color_Renderer, primitive_mode: GLenum = GL_TRIANGLES) {
-
-    // todo think about if we should be using temporary storage.
-
-    gl_set_active_shader_program(shader_program_gl_handle);
-
-
-
-    gl_bind_vertex_array(vertex_attribute_array_gl_handle);
-    index_count := prepare_index_buffer_for_queued_objects(*renderer.psr);
-    gl_draw_indexed_vertices_from_bound_vertex_array(
-        primitive_mode,
-        index_count,
-        GL_UNSIGNED_INT,
-        cast(*void) 0);
-    array_reset(*object_indices_to_render_this_frame);
-
-    gl_bind_vertex_array(0);
-    gl_clear_active_shader_program();
+queue_render :: (using renderer: *Lit_Color_Renderer, renderable: Lit_Color_Renderable) {
+    queue_render(*renderer.psr, renderable.object_index);
 }

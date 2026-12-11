@@ -1,8 +1,9 @@
 #version 330 core
+#include "../../../virtual_gpu_rendering/glsl/better_api.glsl"
 
 in vec2 texture_coordinate;
 
-uniform sampler2D texture_sampler;
+uniform TextureUnitSampler2D texture_sampler;
 out vec4 frag_color;
 
 void main() {

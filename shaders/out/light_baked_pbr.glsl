@@ -1,3 +1,18 @@
+// Begin include: ../../../virtual_gpu_rendering/glsl/better_api.glsl
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+// End include: ../../../virtual_gpu_rendering/glsl/better_api.glsl
 #define MAX_DYNAMIC_POINT_LIGHTS 16
 #define MAX_REFLECTION_PROBES 64
 
@@ -17,7 +32,7 @@ struct ReflectionProbe {
 uniform PointLight dynamic_point_lights[MAX_DYNAMIC_POINT_LIGHTS];
 uniform int dynamic_point_light_count;
 
-uniform samplerCubeArray reflection_probe_cubemaps;
+uniform TextureUnitSamplerCubeArray reflection_probe_cubemaps;
 uniform ReflectionProbe reflection_probes[MAX_REFLECTION_PROBES];
 uniform int reflection_probe_count;
 uniform float reflection_probe_max_mip;

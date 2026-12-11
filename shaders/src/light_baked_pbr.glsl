@@ -1,3 +1,4 @@
+#include "../../../virtual_gpu_rendering/glsl/better_api.glsl"
 #define MAX_DYNAMIC_POINT_LIGHTS 16
 #define MAX_REFLECTION_PROBES 64
 
@@ -17,7 +18,7 @@ struct ReflectionProbe {
 uniform PointLight dynamic_point_lights[MAX_DYNAMIC_POINT_LIGHTS];
 uniform int dynamic_point_light_count;
 
-uniform samplerCubeArray reflection_probe_cubemaps;
+uniform TextureUnitSamplerCubeArray reflection_probe_cubemaps;
 uniform ReflectionProbe reflection_probes[MAX_REFLECTION_PROBES];
 uniform int reflection_probe_count;
 uniform float reflection_probe_max_mip;

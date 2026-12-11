@@ -1,6 +1,10 @@
 Shader_Program_Metadata.{
-    // todo one day rename Transform to Transforms here, will have to update the using code too. hence why I'm not doing it now.
+    name = "Camera_Per_Object_Transform_Color",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_color.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_color.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/camera_object_color", name = "camera_object_color_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/camera_object_color", name = "camera_object_color_fragment_shader"},
+    embed_shader_sources = true,
+    per_object_transforms = true,
     immediate_mode_support = true,
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/camera_per_object_transform_color.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/color.frag"
 }

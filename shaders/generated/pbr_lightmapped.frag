@@ -1,5 +1,22 @@
 #version 330 core
 // Generated from Jai procedure pbr_lightmapped_fragment_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
 struct PBR_Surface {
     vec3 base_color;
     float alpha;
@@ -8,16 +25,16 @@ struct PBR_Surface {
     vec3 normal;
 };
 struct Packed_Material_Textures {
-    sampler2DArray textures;
-    sampler1D bounding_boxes;
-    sampler1D materials;
+    TextureUnitSampler2DArray textures;
+    TextureUnitSampler1D bounding_boxes;
+    TextureUnitSampler1D materials;
 };
 struct GLSL_Fragment_Shader_Input_Built_In_Variables {
     vec4 fragment_coord;
     bool front_facing;
     vec2 point_coord;
 };
-struct Mesh_Fragment_Input {
+struct Lit_Material_Fragment_Input {
     GLSL_Fragment_Shader_Input_Built_In_Variables gpu;
     vec3 world_position;
     vec3 normal;
@@ -25,20 +42,20 @@ struct Mesh_Fragment_Input {
     vec2 uv;
     int material_index;
 };
-struct Mesh_Directional_Light {
+struct Lit_Material_Directional_Light {
     vec3 direction;
     vec3 color;
     float intensity;
     bool enabled;
 };
-struct Mesh_Point_Light {
+struct Lit_Material_Point_Light {
     vec3 position;
     vec3 color;
     float intensity;
     float range;
     bool enabled;
 };
-struct Mesh_Spot_Light {
+struct Lit_Material_Spot_Light {
     vec3 position;
     vec3 direction;
     vec3 color;
@@ -48,22 +65,22 @@ struct Mesh_Spot_Light {
     float outer_cos;
     bool enabled;
 };
-struct Mesh_Lights {
+struct Lit_Material_Lights {
     int directional_count;
     int point_count;
     int spot_count;
-    Mesh_Directional_Light directional[4];
-    Mesh_Point_Light point[16];
-    Mesh_Spot_Light spot[16];
+    Lit_Material_Directional_Light directional[4];
+    Lit_Material_Point_Light point[16];
+    Lit_Material_Spot_Light spot[16];
 };
 struct PBR_Fragment_Uniforms {
     Packed_Material_Textures resources;
     vec3 camera_position;
     float ambient_strength;
-    Mesh_Lights lights;
+    Lit_Material_Lights lights;
 };
-struct Lightmapped_Mesh_Fragment_Input {
-    Mesh_Fragment_Input mesh;
+struct Lightmapped_Lit_Material_Fragment_Input {
+    Lit_Material_Fragment_Input lit_material;
     vec2 lightmap_uv;
 };
 in vec3 passthrough_world_position;
@@ -74,7 +91,7 @@ flat in int passthrough_material_index;
 in vec2 passthrough_lightmap_uv;
 layout(location=0) out vec4 gpu_rendering_pipeline_stage_attachment_color;
 uniform PBR_Fragment_Uniforms pbr;
-uniform sampler2D lightmap;
+uniform TextureUnitSampler2D lightmap;
 
 vec4 jai_packed_material_sample(Packed_Material_Textures resources, vec2 uv, float layer, float box_index, vec4 fallback) {
     if (((layer < 0.0) || (box_index < 0.0))) {
@@ -84,14 +101,14 @@ vec4 jai_packed_material_sample(Packed_Material_Textures resources, vec2 uv, flo
     return texture(resources.textures, vec3((box.x + (fract(uv.x) * box.z)), (box.y + (fract(uv.y) * box.w)), layer));
 }
 
-vec3 jai_mesh_normal_map(vec3 normal, vec3 tangent, vec4 sample, float scale) {
+vec3 jai_lit_material_normal_map(vec3 normal, vec3 tangent, vec4 sample, float scale) {
     vec3 n = normalize(normal);
     vec3 t = normalize((tangent - (n * dot(n, tangent))));
     vec3 b = normalize(cross(n, t));
     return normalize((((t * (((sample.x * 2.0) - 1.0) * scale)) + (b * (((sample.y * 2.0) - 1.0) * scale))) + (n * ((sample.z * 2.0) - 1.0))));
 }
 
-PBR_Surface jai_pbr_surface(Packed_Material_Textures resources, Mesh_Fragment_Input jai_var_input) {
+PBR_Surface jai_pbr_surface(Packed_Material_Textures resources, Lit_Material_Fragment_Input jai_var_input) {
     int index = (jai_var_input.material_index * 4);
     vec4 base_slot = texelFetch(resources.materials, index, 0);
     vec4 factor = texelFetch(resources.materials, (index + 1), 0);
@@ -102,12 +119,12 @@ PBR_Surface jai_pbr_surface(Packed_Material_Textures resources, Mesh_Fragment_In
     vec3 n = normalize(jai_var_input.normal);
     if (((normal_slot.x >= 0.0) && (normal_slot.y >= 0.0))) {
         vec4 sample = jai_packed_material_sample(resources, jai_var_input.uv, normal_slot.x, normal_slot.y, vec4(0.5, 0.5, 1.0, 1.0));
-        n = jai_mesh_normal_map(n, jai_var_input.tangent, sample, 1.0);
+        n = jai_lit_material_normal_map(n, jai_var_input.tangent, sample, 1.0);
     }
     return PBR_Surface(vec3((base.x * factor.x), (base.y * factor.y), (base.z * factor.z)), (base.w * factor.w), clamp((mr.z * mr_slot.z), 0.0, 1.0), clamp((mr.y * mr_slot.w), 0.04, 1.0), n);
 }
 
-vec3 jai_mesh_multiply(vec3 a, vec3 b) {
+vec3 jai_lit_material_multiply(vec3 a, vec3 b) {
     return vec3((a.x * b.x), (a.y * b.y), (a.z * b.z));
 }
 
@@ -133,25 +150,25 @@ vec3 jai_pbr_light(PBR_Surface surface, vec3 view, vec3 light, vec3 radiance, bo
     vec3 f0 = ((vec3(0.04, 0.04, 0.04) * (1.0 - surface.metallic)) + (surface.base_color * surface.metallic));
     vec3 fresnel = jai_pbr_fresnel(max(dot(h, view), 0.0), f0);
     vec3 specular = (fresnel * ((distribution * geometry) / (((4.0 * nv) * nl) + 0.0001)));
-    vec3 diffuse = (jai_mesh_multiply((vec3(1.0, 1.0, 1.0) - fresnel), surface.base_color) * ((1.0 - surface.metallic) / float(3.14159265359)));
+    vec3 diffuse = (jai_lit_material_multiply((vec3(1.0, 1.0, 1.0) - fresnel), surface.base_color) * ((1.0 - surface.metallic) / float(3.14159265359)));
     if (specular_only) {
         diffuse = vec3(0.0);
     }
-    return (jai_mesh_multiply((diffuse + specular), radiance) * nl);
+    return (jai_lit_material_multiply((diffuse + specular), radiance) * nl);
 }
 
-float jai_mesh_range_fade(float distance, float range) {
+float jai_lit_material_range_fade(float distance, float range) {
     if ((range <= 0.0)) {
         return 1.0;
     }
     return clamp((1.0 - pow((distance / range), 4.0)), 0.0, 1.0);
 }
 
-vec3 jai_pbr_lighting(PBR_Fragment_Uniforms uniforms, Mesh_Fragment_Input jai_var_input, PBR_Surface surface, float visibility, bool specular_only) {
+vec3 jai_pbr_lighting(PBR_Fragment_Uniforms uniforms, Lit_Material_Fragment_Input jai_var_input, PBR_Surface surface, float visibility, bool specular_only) {
     vec3 view = normalize((uniforms.camera_position - jai_var_input.world_position));
     vec3 color = vec3(0.0);
     for (int i = 0, jai_glsl_range_end_0 = (clamp(uniforms.lights.directional_count, 0, 4) - 1); i <= jai_glsl_range_end_0; ++i) {
-        Mesh_Directional_Light light = uniforms.lights.directional[i];
+        Lit_Material_Directional_Light light = uniforms.lights.directional[i];
         if (!(light.enabled)) {
             continue;
         }
@@ -162,17 +179,17 @@ vec3 jai_pbr_lighting(PBR_Fragment_Uniforms uniforms, Mesh_Fragment_Input jai_va
         color += jai_pbr_light(surface, view, normalize(-(light.direction)), (light.color * (light.intensity * shadow)), specular_only);
     }
     for (int i = 0, jai_glsl_range_end_1 = (clamp(uniforms.lights.point_count, 0, 16) - 1); i <= jai_glsl_range_end_1; ++i) {
-        Mesh_Point_Light light = uniforms.lights.point[i];
+        Lit_Material_Point_Light light = uniforms.lights.point[i];
         if (!(light.enabled)) {
             continue;
         }
         vec3 delta = (light.position - jai_var_input.world_position);
         float distance = sqrt(max(dot(delta, delta), 0.0001));
-        vec3 radiance = (light.color * ((light.intensity * jai_mesh_range_fade(distance, light.range)) / max((distance * distance), 0.01)));
+        vec3 radiance = (light.color * ((light.intensity * jai_lit_material_range_fade(distance, light.range)) / max((distance * distance), 0.01)));
         color += jai_pbr_light(surface, view, (delta / distance), radiance, specular_only);
     }
     for (int i = 0, jai_glsl_range_end_2 = (clamp(uniforms.lights.spot_count, 0, 16) - 1); i <= jai_glsl_range_end_2; ++i) {
-        Mesh_Spot_Light light = uniforms.lights.spot[i];
+        Lit_Material_Spot_Light light = uniforms.lights.spot[i];
         if (!(light.enabled)) {
             continue;
         }
@@ -180,7 +197,7 @@ vec3 jai_pbr_lighting(PBR_Fragment_Uniforms uniforms, Mesh_Fragment_Input jai_va
         float distance = sqrt(max(dot(delta, delta), 0.0001));
         vec3 direction = (delta / distance);
         float cone = clamp(((dot(normalize(light.direction), -(direction)) - light.outer_cos) / max((light.inner_cos - light.outer_cos), 0.0001)), 0.0, 1.0);
-        vec3 radiance = (light.color * (((light.intensity * cone) * jai_mesh_range_fade(distance, light.range)) / max((distance * distance), 0.01)));
+        vec3 radiance = (light.color * (((light.intensity * cone) * jai_lit_material_range_fade(distance, light.range)) / max((distance * distance), 0.01)));
         color += jai_pbr_light(surface, view, direction, radiance, specular_only);
     }
     if (((uniforms.lights.directional_count == 0) && !(specular_only))) {
@@ -195,20 +212,20 @@ vec4 jai_pbr_display_color(vec3 color, float alpha) {
 }
 
 void main() {
-    Lightmapped_Mesh_Fragment_Input jai_var_input;
-    jai_var_input.mesh.gpu.fragment_coord = gl_FragCoord;
-    jai_var_input.mesh.gpu.front_facing = gl_FrontFacing;
-    jai_var_input.mesh.gpu.point_coord = gl_PointCoord;
-    jai_var_input.mesh.world_position = passthrough_world_position;
-    jai_var_input.mesh.normal = passthrough_normal;
-    jai_var_input.mesh.tangent = passthrough_tangent;
-    jai_var_input.mesh.uv = passthrough_uv;
-    jai_var_input.mesh.material_index = passthrough_material_index;
+    Lightmapped_Lit_Material_Fragment_Input jai_var_input;
+    jai_var_input.lit_material.gpu.fragment_coord = gl_FragCoord;
+    jai_var_input.lit_material.gpu.front_facing = gl_FrontFacing;
+    jai_var_input.lit_material.gpu.point_coord = gl_PointCoord;
+    jai_var_input.lit_material.world_position = passthrough_world_position;
+    jai_var_input.lit_material.normal = passthrough_normal;
+    jai_var_input.lit_material.tangent = passthrough_tangent;
+    jai_var_input.lit_material.uv = passthrough_uv;
+    jai_var_input.lit_material.material_index = passthrough_material_index;
     jai_var_input.lightmap_uv = passthrough_lightmap_uv;
-    PBR_Surface surface = jai_pbr_surface(pbr.resources, jai_var_input.mesh);
+    PBR_Surface surface = jai_pbr_surface(pbr.resources, jai_var_input.lit_material);
     vec4 sample = texture(lightmap, clamp(jai_var_input.lightmap_uv, 0.0, 1.0));
     vec3 irradiance = vec3(sample.x, sample.y, sample.z);
-    vec3 diffuse = ((jai_mesh_multiply(surface.base_color, irradiance) * (1.0 - surface.metallic)) + (irradiance * surface.metallic));
-    vec3 color = ((diffuse + (surface.base_color * (pbr.ambient_strength * 0.05))) + jai_pbr_lighting(pbr, jai_var_input.mesh, surface, 1.0, true));
+    vec3 diffuse = ((jai_lit_material_multiply(surface.base_color, irradiance) * (1.0 - surface.metallic)) + (irradiance * surface.metallic));
+    vec3 color = ((diffuse + (surface.base_color * (pbr.ambient_strength * 0.05))) + jai_pbr_lighting(pbr, jai_var_input.lit_material, surface, 1.0, true));
     gpu_rendering_pipeline_stage_attachment_color = jai_pbr_display_color(color, surface.alpha);
 }

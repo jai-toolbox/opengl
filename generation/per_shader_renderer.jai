@@ -44,16 +44,16 @@ Per_Shader_Renderer :: struct { // this should be called a per object shader ren
 
     max_num_elements_in_each_buffer : u32 = 100000;  // default value until everything is meta programmed away.
 
-    shader_program_gl_handle: GLuint;
+    shader_program_gl_handle: GL_Shader_Program_Handle;
 
-    vertex_attribute_array_gl_handle : GLuint;
+    vertex_attribute_array_gl_handle : GL_Vertex_Array_Handle;
 
 
     // when you use glDrawElements, it takes from the active GL_ELEMENT_ARRAY_BUFFER
     // therefore when we want to render objects, we need to buffer the correct global indices into this 
     // the size of this index buffer could actually technically be larger than max_num_elements_in_each_buffer 
     // this is because a regular quad has 4 positions, but 6 indices, so indices.count >= positions.count
-    index_buffer_gl_handle : GLuint;
+    index_buffer_gl_handle : GL_Buffer_Handle;
     index_buffer_capacity_in_indices: int;
 
     object_indices_to_render_this_frame: [..] u32;
@@ -111,11 +111,11 @@ deinit :: (using psr : *Per_Shader_Renderer) {
 
 
 set_active_program :: (renderer: Per_Shader_Renderer) {
-    gl_set_active_shader_program(renderer.shader_program_gl_handle);
+    gl_bind_shader_program(renderer.shader_program_gl_handle);
 }
 
 clear_active_program :: () {
-    gl_clear_active_shader_program();
+    gl_unbind_shader_program();
 }
 
 queue_render :: (using psr : *Per_Shader_Renderer, object_index : u32) { 
@@ -130,11 +130,18 @@ queue_render :: (using psr : *Per_Shader_Renderer, object_index : u32) {
 queued_objects_match_cached_index_buffer :: (
     using psr: *Per_Shader_Renderer,
 ) -> bool {
+    return objects_match_cached_index_buffer(psr, object_indices_to_render_this_frame);
+}
+
+objects_match_cached_index_buffer :: (
+    using psr: *Per_Shader_Renderer,
+    object_indices: [] u32,
+) -> bool {
     if !cached_index_buffer_is_valid return false;
-    if object_indices_to_render_this_frame.count
+    if object_indices.count
         != object_indices_in_cached_index_buffer.count return false;
 
-    for object_index, queue_index: object_indices_to_render_this_frame {
+    for object_index, queue_index: object_indices {
         if object_index
             != object_indices_in_cached_index_buffer[queue_index] return false;
     }
@@ -194,14 +201,28 @@ allocate_buffered_object :: (psr : *Per_Shader_Renderer, vertex_count : u32, ind
 prepare_index_buffer_for_queued_objects :: (
     using psr: *Per_Shader_Renderer,
 ) -> GLsizei {
+    return prepare_index_buffer_for_objects(psr, object_indices_to_render_this_frame);
+}
+
+// Other passes can share this element buffer without modifying the shaded
+// render queue. Updating its cache key here also prevents stale cache hits
+// after a shadow pass draws a different subset of objects.
+prepare_index_buffer_for_objects :: (
+    using psr: *Per_Shader_Renderer,
+    object_indices: [] u32,
+) -> GLsizei {
     gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, index_buffer_gl_handle);
-    if queued_objects_match_cached_index_buffer(psr) {
+    // An empty pass draws nothing and leaves the uploaded indices untouched.
+    // Keep their cache key too: an empty transparent/coverage pass must not
+    // make the next shadow or opaque pass rebuild an unchanged scene's indices.
+    if object_indices.count == 0 return 0;
+    if objects_match_cached_index_buffer(psr, object_indices) {
         return num_indices_in_cached_index_buffer;
     }
 
     combined_global_indices: [..] u32;
     defer array_free(combined_global_indices);
-    for object_index: object_indices_to_render_this_frame {
+    for object_index: object_indices {
         success, object_global_indices := table_find(
             *buffered_object_index_to_global_indices,
             object_index);
@@ -231,7 +252,7 @@ prepare_index_buffer_for_queued_objects :: (
         combined_global_indices.data);
 
     array_reset(*object_indices_in_cached_index_buffer);
-    for object_index: object_indices_to_render_this_frame {
+    for object_index: object_indices {
         array_add(*object_indices_in_cached_index_buffer, object_index);
     }
     num_indices_in_cached_index_buffer = cast(GLsizei) combined_global_indices.count;
@@ -239,8 +260,8 @@ prepare_index_buffer_for_queued_objects :: (
     return num_indices_in_cached_index_buffer;
 }
 
-render :: (using psr : *Per_Shader_Renderer, primitive_mode : GLenum = GL_TRIANGLES) {
-    gl_set_active_shader_program(shader_program_gl_handle);
+render :: (using psr : *Per_Shader_Renderer, primitive_mode: GL_Primitive_Topology = .TRIANGLES) {
+    gl_bind_shader_program(shader_program_gl_handle);
     gl_bind_vertex_array(vertex_attribute_array_gl_handle);
 
     index_count := prepare_index_buffer_for_queued_objects(psr);
@@ -251,8 +272,8 @@ render :: (using psr : *Per_Shader_Renderer, primitive_mode : GLenum = GL_TRIANG
         cast(*void) 0);
     array_reset(*object_indices_to_render_this_frame);
 
-    gl_bind_vertex_array(0);
-    gl_clear_active_shader_program();
+    gl_unbind_vertex_array();
+    gl_unbind_shader_program();
 }
 
 

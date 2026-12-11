@@ -4,6 +4,7 @@ Tbx_File :: #import "tbx/file";
 
 Shader_Program_Jai_Bindings :: VGR.Shader_Programs.Shader_Program_Jai_Bindings;
 Shader_Program_Attribute_Binding :: VGR.Shader_Programs.Shader_Program_Attribute_Binding;
+Shader_Program_Uniform_Array :: VGR.Shader_Programs.Shader_Program_Uniform_Array;
 Shader_Program_Uniform_Binding :: VGR.Shader_Programs.Shader_Program_Uniform_Binding;
 shader_program_from_typed_metadata :: VGR.Shader_Programs.shader_program_from_typed_metadata;
 shader_program_metadata_source :: VGR.Shader_Programs.shader_program_metadata_source;
@@ -33,6 +34,25 @@ write_shader_program_renderer :: (source: string, path: string) -> Generated_Sha
         return .{error = tprint("Could not create renderer output directory %", directory)};
     if !write_entire_file(path, source) return .{error = tprint("Could not write renderer %", path)};
     return .{success = true, source = source, path = path};
+}
+
+shader_program_procedure_links :: (program: Shader_Program_Metadata) -> string {
+    imports, links: String_Builder;
+    init_string_builder(*imports);
+    init_string_builder(*links);
+    for source, i: VGR.Shader_Programs.Shader_Source_Procedure.[program.original_vertex_shader, program.original_fragment_shader] {
+        if !source.name.count continue;
+        stage := ifx i == 0 then "vertex" else "fragment";
+        symbol := source.name;
+        if source.module_name.count {
+            print_to_builder(*imports, "%_source :: #import \"%\";\n", stage, Tbx_File.escape_string(source.module_name));
+            symbol = tprint("%_source.%", stage, symbol);
+        }
+        print_to_builder(*links, "%_original_%_shader :: %;\n", program.name, stage, symbol);
+    }
+    aliases := builder_to_string(*imports);
+    if aliases.count return tprint("#scope_file\n%#scope_export\n%\n", aliases, builder_to_string(*links));
+    return builder_to_string(*links);
 }
 
 shader_program_renderer_source :: (metadata: Shader_Metadata, program_path: string, program: Shader_Program_Metadata, vertex_source: string, fragment_source: string) -> string {
@@ -117,16 +137,16 @@ read_shader_program_jai_bindings :: (root: *Shader_Parser.Node) -> (Shader_Progr
         if binding.shader_name.count == 0 || binding.field.count == 0 return .{}, false;
         array_add(*result.attributes, binding);
     }
-    entries, ok = shader_program_binding_array(node, "uniform_groups");
+    entries, ok = shader_program_binding_array(node, "uniform_arrays");
     if !ok return .{}, false;
     for entry: entries {
-        group: GL_Uniform_Group;
-        group.shader_name = shader_program_metadata_field_value(entry, "shader_name");
-        group.jai_type_name = shader_program_metadata_field_value(entry, "jai_type_name");
-        group.host_type_name = shader_program_metadata_field_value(entry, "host_type_name");
-        group.declarations = shader_program_metadata_field_value(entry, "declarations");
-        if group.jai_type_name.count == 0 || group.host_type_name.count == 0 return .{}, false;
-        array_add(*result.uniform_groups, group);
+        a: Shader_Program_Uniform_Array;
+        a.shader_name = shader_program_metadata_field_value(entry, "shader_name");
+        a.value_expression = shader_program_metadata_field_value(entry, "value_expression");
+        a.element_type = shader_program_metadata_field_value(entry, "element_type");
+        a.count, ok = shader_program_parse_u32(shader_program_metadata_field_value(entry, "count"));
+        if !ok || a.count == 0 || !a.shader_name.count || !a.element_type.count || !a.value_expression.count return .{}, false;
+        array_add(*result.uniform_arrays, a);
     }
     entries, ok = shader_program_binding_array(node, "uniforms");
     if !ok return .{}, false;
@@ -135,18 +155,40 @@ read_shader_program_jai_bindings :: (root: *Shader_Parser.Node) -> (Shader_Progr
         binding.type_name = shader_program_metadata_field_value(entry, "type_name");
         binding.shader_name = shader_program_metadata_field_value(entry, "shader_name");
         binding.value_expression = shader_program_metadata_field_value(entry, "value_expression");
-        group_value, found := shader_program_metadata_field_value(entry, "group_index");
-        binding.group_index, ok = shader_program_parse_u32(group_value);
-        if !found || !ok || binding.group_index >= result.uniform_groups.count
-            || binding.type_name.count == 0 || binding.shader_name.count == 0 || binding.value_expression.count == 0 return .{}, false;
+        binding.jai_type_name = shader_program_metadata_field_value(entry, "jai_type_name");
+        binding.texture_filter = shader_program_metadata_field_value(entry, "texture_filter");
+        count_text,count_present:=shader_program_metadata_field_value(entry,"array_count");
+        if count_present { binding.array_count,ok=shader_program_parse_u32(count_text);if !ok || !binding.array_count return .{},false; }
+        if binding.texture_filter != "" && binding.texture_filter != "nearest" && binding.texture_filter != "linear" return .{}, false;
+        if !binding.type_name.count || !binding.shader_name.count || !binding.value_expression.count return .{}, false;
         array_add(*result.uniforms, binding);
     }
     if result.vertex_type.count == 0 && result.attributes.count > 0 return .{}, false;
     return result, true;
 }
 
-// Attributes still come from GLSL reflection. Host bindings add the native
-// overload and replace flat uniform setters with typed context setters.
+uniform_location_identifier :: (path: string, reserved: *Table(string, bool)) -> string {
+    if VGR.pipeline_generation_identifier_valid(path) return path;
+
+    // lights.point[3].color becomes lights_point_3_color.
+    push_allocator(temp);
+    base := replace(path, ".", "_");
+    base = replace(base, "[", "_");
+    base = replace(base, "]", "");
+    if !VGR.pipeline_generation_identifier_valid(base) return "";
+
+    name := base;
+    suffix := 2;
+    while table_contains(reserved, name) {
+        name = tprint("%_%", base, suffix);
+        suffix += 1;
+    }
+    table_add(reserved, name, true);
+    return name;
+}
+
+// GLSL supplies the vertex attributes. Jai metadata adds native vertex field paths
+// and the uniform types and array shapes used by the individual setters.
 apply_shader_program_jai_bindings :: (shader: *Shader_Metadata, bindings: Shader_Program_Jai_Bindings) -> (bool, string) {
     shader.native_vertex_type_name = bindings.vertex_type;
     if bindings.vertex_type.count > 0 {
@@ -158,33 +200,47 @@ apply_shader_program_jai_bindings :: (shader: *Shader_Metadata, bindings: Shader
                 if found return false, tprint("Duplicate Jai binding for attribute %", binding.shader_name);
                 attribute.native_field_path = binding.field;
                 // Native bindings retain vector structs instead of legacy bone arrays.
-                if attribute.data_type_of_component == GL_UNSIGNED_INT && attribute.components_per_vertex == 4 attribute.type_in_jai = Shader_UInt4;
+                if attribute.data_type_of_component == GL_UNSIGNED_INT && attribute.components_per_vertex == 4 attribute.type_in_jai = Vector4ui;
                 if attribute.data_type_of_component == GL_FLOAT && attribute.components_per_vertex == 4 attribute.type_in_jai = Vector4;
                 found = true;
             }
             if !found return false, tprint("Missing Jai binding for attribute %", attribute.var_name_in_shader);
         }
     }
-    if bindings.uniform_groups.count == 0 return true, "";
+    if bindings.uniforms.count == 0 return true, "";
     array_reset(*shader.uniform_configs);
-    for group: bindings.uniform_groups array_add(*shader.uniform_groups, group);
-    texture_unit: s32;
+    array_reset(*shader.location_caches);
+    array_reset(*shader.grouped_locations.members);
+    // Reserve literal names first so a nested path cannot displace a flat uniform's setter.
+    reserved: Table(string, bool);
+    defer deinit(*reserved);
+    for binding: bindings.uniforms {
+        _, added := find_or_add(*reserved, binding.shader_name);
+        if !added return false, tprint("Duplicate uniform binding %", binding.shader_name);
+    }
     for binding: bindings.uniforms {
         uniform := glsl_variable_to_uniform_configuration(.{type_name = binding.type_name, name = binding.shader_name});
         if uniform.type_in_jai == void return false, tprint("Unsupported uniform type %", binding.type_name);
-        for existing: shader.uniform_configs if existing.var_name_in_shader == binding.shader_name
-            return false, tprint("Duplicate uniform binding %", binding.shader_name);
-        uniform.identifier = tprint("typed_%", shader.uniform_configs.count);
+        uniform.identifier = uniform_location_identifier(binding.shader_name, *reserved);
+        if !uniform.identifier.count return false, tprint("Invalid uniform path %", binding.shader_name);
         uniform.value_expression = binding.value_expression;
-        uniform.group_index = binding.group_index;
-        if binding.type_name == "sampler1D" || binding.type_name == "sampler2D" || binding.type_name == "sampler3D" || binding.type_name == "sampler2DArray" {
-            uniform.texture_target = cast(GLenum) (ifx binding.type_name == "sampler3D" then GL_TEXTURE_3D else GL_TEXTURE_2D);
-            if binding.type_name == "sampler1D" uniform.texture_target = GL_TEXTURE_1D;
-            if binding.type_name == "sampler2DArray" uniform.texture_target = GL_TEXTURE_2D_ARRAY;
-            uniform.texture_unit = texture_unit;
-            texture_unit += 1;
+        uniform.has_filter_override = binding.texture_filter.count > 0;
+        if uniform.has_filter_override {
+            if binding.texture_filter == {
+                case "nearest"; uniform.filtering = .NEAREST;
+                case "linear";  uniform.filtering = .LINEAR;
+                case; return false, tprint("Unknown texture filter '%' for %", binding.texture_filter, binding.shader_name);
+            }
         }
+        uniform.fixed_count = binding.array_count;
+        uniform.jai_type_name = binding.jai_type_name;
+        if uniform.jai_type_name.count && (uniform.jai_type_name != "Texture_Filtering" || binding.type_name != "int")
+            return false, tprint("Unsupported native scalar uniform type %", uniform.jai_type_name);
+        if !uniform.is_sampler && uniform.has_filter_override
+            return false, tprint("Uniform '%' has a filter but is not a texture", binding.shader_name);
         array_add(*shader.uniform_configs, uniform);
     }
-    return true, "";
+    shader.uniform_arrays = bindings.uniform_arrays;
+    ok, error := build_uniform_location_caches(shader);
+    return ok, error;
 }

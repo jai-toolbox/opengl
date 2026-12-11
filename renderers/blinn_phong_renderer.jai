@@ -1,661 +1,78 @@
 // auto-generated renderer for shader: Blinn_Phong
 // do not edit manually.
 
-Blinn_Phong_Mesh_Vertex_Uniforms_Bindings :: struct {
-    object_transforms: GLuint;
-    world_to_camera: Matrix4;
-    camera_to_clip: Matrix4;
+#scope_file
+vertex_source :: #import "tbx/virtual_gpu_rendering/shaders/lit_material";
+fragment_source :: #import "tbx/virtual_gpu_rendering/shaders/blinn_phong";
+#scope_export
+Blinn_Phong_original_vertex_shader :: vertex_source.lit_material_vertex_shader;
+Blinn_Phong_original_fragment_shader :: fragment_source.blinn_phong_fragment_shader;
+
+#scope_file
+Uniform_Bindings :: struct {
+    world_to_camera: Cached_Uniform(Matrix4);
+    camera_to_clip: Cached_Uniform(Matrix4);
+    packed_material_textures: struct {
+        textures: Cached_Uniform(GL_Texture_Unit);
+        bounding_boxes: Cached_Uniform(GL_Texture_Unit);
+        materials: Cached_Uniform(GL_Texture_Unit);
+    };
+    camera_position: Cached_Uniform(Vector3);
+    fallback_light_direction: Cached_Uniform(Vector3);
+    ambient: Cached_Uniform(float32);
+    specular_strength: Cached_Uniform(float32);
+    lights: struct {
+        directional_count: Cached_Uniform(s32);
+        point_count: Cached_Uniform(s32);
+        spot_count: Cached_Uniform(s32);
+        directional: [4] struct {
+            direction: Cached_Uniform(Vector3);
+            color: Cached_Uniform(Vector3);
+            intensity: Cached_Uniform(float32);
+            enabled: Cached_Uniform(bool);
+        };
+        point: [16] struct {
+            position: Cached_Uniform(Vector3);
+            color: Cached_Uniform(Vector3);
+            intensity: Cached_Uniform(float32);
+            range: Cached_Uniform(float32);
+            enabled: Cached_Uniform(bool);
+        };
+        spot: [16] struct {
+            position: Cached_Uniform(Vector3);
+            direction: Cached_Uniform(Vector3);
+            color: Cached_Uniform(Vector3);
+            intensity: Cached_Uniform(float32);
+            range: Cached_Uniform(float32);
+            inner_cos: Cached_Uniform(float32);
+            outer_cos: Cached_Uniform(float32);
+            enabled: Cached_Uniform(bool);
+        };
+    };
+    local_to_world_matrices: [1024] Cached_Uniform(Matrix4);
 }
-
-Blinn_Phong_Packed_Material_Textures_Bindings :: struct {
-    textures: GLuint;
-    bounding_boxes: GLuint;
-    materials: GLuint;
-}
-
-Blinn_Phong_Blinn_Phong_Fragment_Uniforms_Bindings :: struct {
-    resources: Blinn_Phong_Packed_Material_Textures_Bindings;
-    camera_position: Vector3;
-    fallback_light_direction: Vector3;
-    ambient: float32;
-    specular_strength: float32;
-    lights: Mesh_Lights;
-}
-
-
-Blinn_Phong_Renderable :: struct {
-    indices : [..] u32;
-    object_index : u32;
-
-    positions: [..] Vector3;
-    normals: [..] Vector3;
-    tangents: [..] Vector3;
-    uvs: [..] Vector2;
-    material_indices: [..] s32;
-    local_to_world_indices: [..] s32;
-
-}
-
-
-Blinn_Phong_Geometry :: struct {
-    indices : [..] u32;
-    positions: [..] Vector3;
-    normals: [..] Vector3;
-    tangents: [..] Vector3;
-    uvs: [..] Vector2;
-    material_indices: [..] s32;
-    local_to_world_indices: [..] s32;
-}
-
-assign_geometry_copy :: (renderable: *Blinn_Phong_Renderable, geometry: $T/interface Blinn_Phong_Geometry) {
-    array_copy(*renderable.indices, geometry.indices);
-    array_copy(*renderable.positions, geometry.positions);
-    array_copy(*renderable.normals, geometry.normals);
-    array_copy(*renderable.tangents, geometry.tangents);
-    array_copy(*renderable.uvs, geometry.uvs);
-    array_copy(*renderable.material_indices, geometry.material_indices);
-    array_copy(*renderable.local_to_world_indices, geometry.local_to_world_indices);
-}
-
-assign_geometry :: (renderable: *Blinn_Phong_Renderable, geometry: $T/interface Blinn_Phong_Geometry) {
-    renderable.indices = geometry.indices;
-    renderable.positions = geometry.positions;
-    renderable.normals = geometry.normals;
-    renderable.tangents = geometry.tangents;
-    renderable.uvs = geometry.uvs;
-    renderable.material_indices = geometry.material_indices;
-    renderable.local_to_world_indices = geometry.local_to_world_indices;
-}
-
-
-deinit :: (renderable: *Blinn_Phong_Renderable) {
-    array_free(renderable.indices);
-    array_free(renderable.positions);
-    array_free(renderable.normals);
-    array_free(renderable.tangents);
-    array_free(renderable.uvs);
-    array_free(renderable.material_indices);
-    array_free(renderable.local_to_world_indices);
-}
-
-/*
-
-so deinit exists but also unbuffer object exists, the difference is that deinit takes in a renderable and frees its CPU-side arrays and resets its transform slot, whereas unbuffer_object only frees the GPU-side virtual allocation, leaving the CPU data intact for potential re-buffering later.
-
-*/
-deinit :: (renderable: *Blinn_Phong_Renderable, renderer: *Blinn_Phong_Renderer) {
-    unbuffer_object(*renderer.psr, renderable.object_index);
-    array_free(renderable.indices);
-    array_free(renderable.positions);
-    array_free(renderable.normals);
-    array_free(renderable.tangents);
-    array_free(renderable.uvs);
-    array_free(renderable.material_indices);
-    array_free(renderable.local_to_world_indices);
-}
-
-
-unbuffer_object :: (renderer: *Blinn_Phong_Renderer, renderable: *Blinn_Phong_Renderable) {
-    unbuffer_object(*renderer.psr, renderable.object_index);
-    renderable.object_index = 0;
-}
-
-
-queue_render :: (using renderer: *Blinn_Phong_Renderer, renderable: Blinn_Phong_Renderable) {
-    queue_render(*renderer.psr, renderable.object_index);
-}
-
-// Indices are relative to this buffered object's first vertex.
-update_object_indices :: (renderer : *Blinn_Phong_Renderer, object_index : u32, indices : [] u32) -> bool {
-    return update_object_indices(*renderer.psr, object_index, indices);
-}
-
-update_object_indices :: (renderer : *Blinn_Phong_Renderer, renderable : $T/interface Blinn_Phong_Renderable, indices : [] u32) -> bool {
-    return update_object_indices(renderer, renderable.object_index, indices);
-}
-
-queue_render :: (renderer : *Blinn_Phong_Renderer, object_index : u32) {
-    queue_render(*renderer.psr, object_index);
-}
-
-
-unbuffer_object :: (renderer : *Blinn_Phong_Renderer, object_index : u32) {
-    unbuffer_object(*renderer.psr, object_index);
-}
-
-buffer_object :: (renderer : *Blinn_Phong_Renderer, vertices : [] Mesh_Vertex, indices : [] u32) -> (object_index : u32, success : bool) {
-    positions : [..] Vector3;
-    defer array_free(positions);
-    normals : [..] Vector3;
-    defer array_free(normals);
-    tangents : [..] Vector3;
-    defer array_free(tangents);
-    uvs : [..] Vector2;
-    defer array_free(uvs);
-    material_indices : [..] s32;
-    defer array_free(material_indices);
-    local_to_world_indices : [..] s32;
-    defer array_free(local_to_world_indices);
-    for vertex : vertices {
-        array_add(*positions, vertex.position);
-        array_add(*normals, vertex.normal);
-        array_add(*tangents, vertex.tangent);
-        array_add(*uvs, vertex.uv);
-        array_add(*material_indices, vertex.material_index);
-        array_add(*local_to_world_indices, vertex.local_to_world_index);
-    }
-    buffered_index, buffered := buffer_object(renderer, indices, positions, normals, tangents, uvs, material_indices, local_to_world_indices);
-    return buffered_index, buffered;
-}
+#scope_export
 
 
 Blinn_Phong_Renderer :: struct {
     using #as psr : Per_Shader_Renderer = .{max_num_elements_in_each_buffer = 100000};
 
 
-    typed_0_uniform_location : GLint = -1;
-    typed_1_uniform_location : GLint = -1;
-    typed_2_uniform_location : GLint = -1;
-    typed_3_uniform_location : GLint = -1;
-    typed_4_uniform_location : GLint = -1;
-    typed_5_uniform_location : GLint = -1;
-    typed_6_uniform_location : GLint = -1;
-    typed_7_uniform_location : GLint = -1;
-    typed_8_uniform_location : GLint = -1;
-    typed_9_uniform_location : GLint = -1;
-    typed_10_uniform_location : GLint = -1;
-    typed_11_uniform_location : GLint = -1;
-    typed_12_uniform_location : GLint = -1;
-    typed_13_uniform_location : GLint = -1;
-    typed_14_uniform_location : GLint = -1;
-    typed_15_uniform_location : GLint = -1;
-    typed_16_uniform_location : GLint = -1;
-    typed_17_uniform_location : GLint = -1;
-    typed_18_uniform_location : GLint = -1;
-    typed_19_uniform_location : GLint = -1;
-    typed_20_uniform_location : GLint = -1;
-    typed_21_uniform_location : GLint = -1;
-    typed_22_uniform_location : GLint = -1;
-    typed_23_uniform_location : GLint = -1;
-    typed_24_uniform_location : GLint = -1;
-    typed_25_uniform_location : GLint = -1;
-    typed_26_uniform_location : GLint = -1;
-    typed_27_uniform_location : GLint = -1;
-    typed_28_uniform_location : GLint = -1;
-    typed_29_uniform_location : GLint = -1;
-    typed_30_uniform_location : GLint = -1;
-    typed_31_uniform_location : GLint = -1;
-    typed_32_uniform_location : GLint = -1;
-    typed_33_uniform_location : GLint = -1;
-    typed_34_uniform_location : GLint = -1;
-    typed_35_uniform_location : GLint = -1;
-    typed_36_uniform_location : GLint = -1;
-    typed_37_uniform_location : GLint = -1;
-    typed_38_uniform_location : GLint = -1;
-    typed_39_uniform_location : GLint = -1;
-    typed_40_uniform_location : GLint = -1;
-    typed_41_uniform_location : GLint = -1;
-    typed_42_uniform_location : GLint = -1;
-    typed_43_uniform_location : GLint = -1;
-    typed_44_uniform_location : GLint = -1;
-    typed_45_uniform_location : GLint = -1;
-    typed_46_uniform_location : GLint = -1;
-    typed_47_uniform_location : GLint = -1;
-    typed_48_uniform_location : GLint = -1;
-    typed_49_uniform_location : GLint = -1;
-    typed_50_uniform_location : GLint = -1;
-    typed_51_uniform_location : GLint = -1;
-    typed_52_uniform_location : GLint = -1;
-    typed_53_uniform_location : GLint = -1;
-    typed_54_uniform_location : GLint = -1;
-    typed_55_uniform_location : GLint = -1;
-    typed_56_uniform_location : GLint = -1;
-    typed_57_uniform_location : GLint = -1;
-    typed_58_uniform_location : GLint = -1;
-    typed_59_uniform_location : GLint = -1;
-    typed_60_uniform_location : GLint = -1;
-    typed_61_uniform_location : GLint = -1;
-    typed_62_uniform_location : GLint = -1;
-    typed_63_uniform_location : GLint = -1;
-    typed_64_uniform_location : GLint = -1;
-    typed_65_uniform_location : GLint = -1;
-    typed_66_uniform_location : GLint = -1;
-    typed_67_uniform_location : GLint = -1;
-    typed_68_uniform_location : GLint = -1;
-    typed_69_uniform_location : GLint = -1;
-    typed_70_uniform_location : GLint = -1;
-    typed_71_uniform_location : GLint = -1;
-    typed_72_uniform_location : GLint = -1;
-    typed_73_uniform_location : GLint = -1;
-    typed_74_uniform_location : GLint = -1;
-    typed_75_uniform_location : GLint = -1;
-    typed_76_uniform_location : GLint = -1;
-    typed_77_uniform_location : GLint = -1;
-    typed_78_uniform_location : GLint = -1;
-    typed_79_uniform_location : GLint = -1;
-    typed_80_uniform_location : GLint = -1;
-    typed_81_uniform_location : GLint = -1;
-    typed_82_uniform_location : GLint = -1;
-    typed_83_uniform_location : GLint = -1;
-    typed_84_uniform_location : GLint = -1;
-    typed_85_uniform_location : GLint = -1;
-    typed_86_uniform_location : GLint = -1;
-    typed_87_uniform_location : GLint = -1;
-    typed_88_uniform_location : GLint = -1;
-    typed_89_uniform_location : GLint = -1;
-    typed_90_uniform_location : GLint = -1;
-    typed_91_uniform_location : GLint = -1;
-    typed_92_uniform_location : GLint = -1;
-    typed_93_uniform_location : GLint = -1;
-    typed_94_uniform_location : GLint = -1;
-    typed_95_uniform_location : GLint = -1;
-    typed_96_uniform_location : GLint = -1;
-    typed_97_uniform_location : GLint = -1;
-    typed_98_uniform_location : GLint = -1;
-    typed_99_uniform_location : GLint = -1;
-    typed_100_uniform_location : GLint = -1;
-    typed_101_uniform_location : GLint = -1;
-    typed_102_uniform_location : GLint = -1;
-    typed_103_uniform_location : GLint = -1;
-    typed_104_uniform_location : GLint = -1;
-    typed_105_uniform_location : GLint = -1;
-    typed_106_uniform_location : GLint = -1;
-    typed_107_uniform_location : GLint = -1;
-    typed_108_uniform_location : GLint = -1;
-    typed_109_uniform_location : GLint = -1;
-    typed_110_uniform_location : GLint = -1;
-    typed_111_uniform_location : GLint = -1;
-    typed_112_uniform_location : GLint = -1;
-    typed_113_uniform_location : GLint = -1;
-    typed_114_uniform_location : GLint = -1;
-    typed_115_uniform_location : GLint = -1;
-    typed_116_uniform_location : GLint = -1;
-    typed_117_uniform_location : GLint = -1;
-    typed_118_uniform_location : GLint = -1;
-    typed_119_uniform_location : GLint = -1;
-    typed_120_uniform_location : GLint = -1;
-    typed_121_uniform_location : GLint = -1;
-    typed_122_uniform_location : GLint = -1;
-    typed_123_uniform_location : GLint = -1;
-    typed_124_uniform_location : GLint = -1;
-    typed_125_uniform_location : GLint = -1;
-    typed_126_uniform_location : GLint = -1;
-    typed_127_uniform_location : GLint = -1;
-    typed_128_uniform_location : GLint = -1;
-    typed_129_uniform_location : GLint = -1;
-    typed_130_uniform_location : GLint = -1;
-    typed_131_uniform_location : GLint = -1;
-    typed_132_uniform_location : GLint = -1;
-    typed_133_uniform_location : GLint = -1;
-    typed_134_uniform_location : GLint = -1;
-    typed_135_uniform_location : GLint = -1;
-    typed_136_uniform_location : GLint = -1;
-    typed_137_uniform_location : GLint = -1;
-    typed_138_uniform_location : GLint = -1;
-    typed_139_uniform_location : GLint = -1;
-    typed_140_uniform_location : GLint = -1;
-    typed_141_uniform_location : GLint = -1;
-    typed_142_uniform_location : GLint = -1;
-    typed_143_uniform_location : GLint = -1;
-    typed_144_uniform_location : GLint = -1;
-    typed_145_uniform_location : GLint = -1;
-    typed_146_uniform_location : GLint = -1;
-    typed_147_uniform_location : GLint = -1;
-    typed_148_uniform_location : GLint = -1;
-    typed_149_uniform_location : GLint = -1;
-    typed_150_uniform_location : GLint = -1;
-    typed_151_uniform_location : GLint = -1;
-    typed_152_uniform_location : GLint = -1;
-    typed_153_uniform_location : GLint = -1;
-    typed_154_uniform_location : GLint = -1;
-    typed_155_uniform_location : GLint = -1;
-    typed_156_uniform_location : GLint = -1;
-    typed_157_uniform_location : GLint = -1;
-    typed_158_uniform_location : GLint = -1;
-    typed_159_uniform_location : GLint = -1;
-    typed_160_uniform_location : GLint = -1;
-    typed_161_uniform_location : GLint = -1;
-    typed_162_uniform_location : GLint = -1;
-    typed_163_uniform_location : GLint = -1;
-    typed_164_uniform_location : GLint = -1;
-    typed_165_uniform_location : GLint = -1;
-    typed_166_uniform_location : GLint = -1;
-    typed_167_uniform_location : GLint = -1;
-    typed_168_uniform_location : GLint = -1;
-    typed_169_uniform_location : GLint = -1;
-    typed_170_uniform_location : GLint = -1;
-    typed_171_uniform_location : GLint = -1;
-    typed_172_uniform_location : GLint = -1;
-    typed_173_uniform_location : GLint = -1;
-    typed_174_uniform_location : GLint = -1;
-    typed_175_uniform_location : GLint = -1;
-    typed_176_uniform_location : GLint = -1;
-    typed_177_uniform_location : GLint = -1;
-    typed_178_uniform_location : GLint = -1;
-    typed_179_uniform_location : GLint = -1;
-    typed_180_uniform_location : GLint = -1;
-    typed_181_uniform_location : GLint = -1;
-    typed_182_uniform_location : GLint = -1;
-    typed_183_uniform_location : GLint = -1;
-    typed_184_uniform_location : GLint = -1;
-    typed_185_uniform_location : GLint = -1;
-    typed_186_uniform_location : GLint = -1;
-    typed_187_uniform_location : GLint = -1;
-    typed_188_uniform_location : GLint = -1;
-    typed_189_uniform_location : GLint = -1;
-    typed_190_uniform_location : GLint = -1;
-    typed_191_uniform_location : GLint = -1;
-    typed_192_uniform_location : GLint = -1;
-    typed_193_uniform_location : GLint = -1;
-    typed_194_uniform_location : GLint = -1;
-    typed_195_uniform_location : GLint = -1;
-    typed_196_uniform_location : GLint = -1;
-    typed_197_uniform_location : GLint = -1;
-    typed_198_uniform_location : GLint = -1;
-    typed_199_uniform_location : GLint = -1;
-    typed_200_uniform_location : GLint = -1;
-    typed_201_uniform_location : GLint = -1;
-    typed_202_uniform_location : GLint = -1;
-    typed_203_uniform_location : GLint = -1;
-    typed_204_uniform_location : GLint = -1;
-    typed_205_uniform_location : GLint = -1;
-    typed_206_uniform_location : GLint = -1;
-    typed_207_uniform_location : GLint = -1;
-    typed_208_uniform_location : GLint = -1;
-    typed_209_uniform_location : GLint = -1;
-    typed_210_uniform_location : GLint = -1;
-    typed_211_uniform_location : GLint = -1;
-    typed_212_uniform_location : GLint = -1;
-    typed_213_uniform_location : GLint = -1;
-    typed_214_uniform_location : GLint = -1;
-    typed_215_uniform_location : GLint = -1;
-    typed_216_uniform_location : GLint = -1;
-    typed_217_uniform_location : GLint = -1;
-    typed_218_uniform_location : GLint = -1;
-    typed_219_uniform_location : GLint = -1;
-    typed_220_uniform_location : GLint = -1;
-    typed_221_uniform_location : GLint = -1;
-    typed_222_uniform_location : GLint = -1;
-    typed_223_uniform_location : GLint = -1;
-    typed_224_uniform_location : GLint = -1;
-    typed_225_uniform_location : GLint = -1;
-    typed_226_uniform_location : GLint = -1;
-    typed_227_uniform_location : GLint = -1;
-    typed_228_uniform_location : GLint = -1;
-    typed_229_uniform_location : GLint = -1;
-    typed_230_uniform_location : GLint = -1;
-    typed_231_uniform_location : GLint = -1;
-    typed_232_uniform_location : GLint = -1;
-    typed_233_uniform_location : GLint = -1;
-    typed_234_uniform_location : GLint = -1;
-    typed_235_uniform_location : GLint = -1;
-    typed_236_uniform_location : GLint = -1;
+    local_to_world_matrix_indices: Index_Pool(1024);
 
-    positions_buffer_gl_handle: GLuint;
-    normals_buffer_gl_handle: GLuint;
-    tangents_buffer_gl_handle: GLuint;
-    uvs_buffer_gl_handle: GLuint;
-    material_indices_buffer_gl_handle: GLuint;
-    local_to_world_indices_buffer_gl_handle: GLuint;
+    local_to_world_index_buffer_gl_handle : GL_Buffer_Handle;
 
 
-}
+    filter_samplers: [1] GL_Sampler_Handle;
+    uniform_bindings: Uniform_Bindings;
 
-set_uniforms :: (renderer: *Blinn_Phong_Renderer, ctx: Blinn_Phong_Mesh_Vertex_Uniforms_Bindings) {
-    gl_set_active_shader_program(renderer.shader_program_gl_handle);
-    gl_set_active_texture_unit(GL_TEXTURE0 + 0);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(GL_TEXTURE_2D,ctx.object_transforms);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_0_uniform_location,0);
-    gl_set_uniform_matrix_4fv_on_active_shader_program(renderer.typed_1_uniform_location, 1, GL_TRUE, *ctx.world_to_camera.coef[0][0]);
-    gl_set_uniform_matrix_4fv_on_active_shader_program(renderer.typed_2_uniform_location, 1, GL_TRUE, *ctx.camera_to_clip.coef[0][0]);
-    gl_set_active_texture_unit(GL_TEXTURE0);
-    gl_clear_active_shader_program();
-}
+    positions_buffer_gl_handle: GL_Buffer_Handle;
+    normals_buffer_gl_handle: GL_Buffer_Handle;
+    tangents_buffer_gl_handle: GL_Buffer_Handle;
+    uvs_buffer_gl_handle: GL_Buffer_Handle;
+    material_indices_buffer_gl_handle: GL_Buffer_Handle;
 
-set_uniforms :: (renderer: *Blinn_Phong_Renderer, ctx: Blinn_Phong_Blinn_Phong_Fragment_Uniforms_Bindings) {
-    gl_set_active_shader_program(renderer.shader_program_gl_handle);
-    gl_set_active_texture_unit(GL_TEXTURE0 + 1);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(GL_TEXTURE_2D_ARRAY,ctx.resources.textures);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_3_uniform_location,1);
-    gl_set_active_texture_unit(GL_TEXTURE0 + 2);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(GL_TEXTURE_1D,ctx.resources.bounding_boxes);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_4_uniform_location,2);
-    gl_set_active_texture_unit(GL_TEXTURE0 + 3);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(GL_TEXTURE_1D,ctx.resources.materials);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_5_uniform_location,3);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_6_uniform_location, ctx.camera_position.x, ctx.camera_position.y, ctx.camera_position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_7_uniform_location, ctx.fallback_light_direction.x, ctx.fallback_light_direction.y, ctx.fallback_light_direction.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_8_uniform_location, ctx.ambient);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_9_uniform_location, ctx.specular_strength);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_10_uniform_location, ctx.lights.directional_count);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_11_uniform_location, ctx.lights.point_count);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_12_uniform_location, ctx.lights.spot_count);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_13_uniform_location, ctx.lights.directional[0].direction.x, ctx.lights.directional[0].direction.y, ctx.lights.directional[0].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_14_uniform_location, ctx.lights.directional[0].color.x, ctx.lights.directional[0].color.y, ctx.lights.directional[0].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_15_uniform_location, ctx.lights.directional[0].intensity);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_16_uniform_location, xx ctx.lights.directional[0].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_17_uniform_location, ctx.lights.directional[1].direction.x, ctx.lights.directional[1].direction.y, ctx.lights.directional[1].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_18_uniform_location, ctx.lights.directional[1].color.x, ctx.lights.directional[1].color.y, ctx.lights.directional[1].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_19_uniform_location, ctx.lights.directional[1].intensity);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_20_uniform_location, xx ctx.lights.directional[1].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_21_uniform_location, ctx.lights.directional[2].direction.x, ctx.lights.directional[2].direction.y, ctx.lights.directional[2].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_22_uniform_location, ctx.lights.directional[2].color.x, ctx.lights.directional[2].color.y, ctx.lights.directional[2].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_23_uniform_location, ctx.lights.directional[2].intensity);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_24_uniform_location, xx ctx.lights.directional[2].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_25_uniform_location, ctx.lights.directional[3].direction.x, ctx.lights.directional[3].direction.y, ctx.lights.directional[3].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_26_uniform_location, ctx.lights.directional[3].color.x, ctx.lights.directional[3].color.y, ctx.lights.directional[3].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_27_uniform_location, ctx.lights.directional[3].intensity);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_28_uniform_location, xx ctx.lights.directional[3].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_29_uniform_location, ctx.lights.point[0].position.x, ctx.lights.point[0].position.y, ctx.lights.point[0].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_30_uniform_location, ctx.lights.point[0].color.x, ctx.lights.point[0].color.y, ctx.lights.point[0].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_31_uniform_location, ctx.lights.point[0].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_32_uniform_location, ctx.lights.point[0].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_33_uniform_location, xx ctx.lights.point[0].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_34_uniform_location, ctx.lights.point[1].position.x, ctx.lights.point[1].position.y, ctx.lights.point[1].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_35_uniform_location, ctx.lights.point[1].color.x, ctx.lights.point[1].color.y, ctx.lights.point[1].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_36_uniform_location, ctx.lights.point[1].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_37_uniform_location, ctx.lights.point[1].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_38_uniform_location, xx ctx.lights.point[1].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_39_uniform_location, ctx.lights.point[2].position.x, ctx.lights.point[2].position.y, ctx.lights.point[2].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_40_uniform_location, ctx.lights.point[2].color.x, ctx.lights.point[2].color.y, ctx.lights.point[2].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_41_uniform_location, ctx.lights.point[2].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_42_uniform_location, ctx.lights.point[2].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_43_uniform_location, xx ctx.lights.point[2].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_44_uniform_location, ctx.lights.point[3].position.x, ctx.lights.point[3].position.y, ctx.lights.point[3].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_45_uniform_location, ctx.lights.point[3].color.x, ctx.lights.point[3].color.y, ctx.lights.point[3].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_46_uniform_location, ctx.lights.point[3].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_47_uniform_location, ctx.lights.point[3].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_48_uniform_location, xx ctx.lights.point[3].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_49_uniform_location, ctx.lights.point[4].position.x, ctx.lights.point[4].position.y, ctx.lights.point[4].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_50_uniform_location, ctx.lights.point[4].color.x, ctx.lights.point[4].color.y, ctx.lights.point[4].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_51_uniform_location, ctx.lights.point[4].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_52_uniform_location, ctx.lights.point[4].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_53_uniform_location, xx ctx.lights.point[4].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_54_uniform_location, ctx.lights.point[5].position.x, ctx.lights.point[5].position.y, ctx.lights.point[5].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_55_uniform_location, ctx.lights.point[5].color.x, ctx.lights.point[5].color.y, ctx.lights.point[5].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_56_uniform_location, ctx.lights.point[5].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_57_uniform_location, ctx.lights.point[5].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_58_uniform_location, xx ctx.lights.point[5].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_59_uniform_location, ctx.lights.point[6].position.x, ctx.lights.point[6].position.y, ctx.lights.point[6].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_60_uniform_location, ctx.lights.point[6].color.x, ctx.lights.point[6].color.y, ctx.lights.point[6].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_61_uniform_location, ctx.lights.point[6].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_62_uniform_location, ctx.lights.point[6].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_63_uniform_location, xx ctx.lights.point[6].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_64_uniform_location, ctx.lights.point[7].position.x, ctx.lights.point[7].position.y, ctx.lights.point[7].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_65_uniform_location, ctx.lights.point[7].color.x, ctx.lights.point[7].color.y, ctx.lights.point[7].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_66_uniform_location, ctx.lights.point[7].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_67_uniform_location, ctx.lights.point[7].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_68_uniform_location, xx ctx.lights.point[7].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_69_uniform_location, ctx.lights.point[8].position.x, ctx.lights.point[8].position.y, ctx.lights.point[8].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_70_uniform_location, ctx.lights.point[8].color.x, ctx.lights.point[8].color.y, ctx.lights.point[8].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_71_uniform_location, ctx.lights.point[8].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_72_uniform_location, ctx.lights.point[8].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_73_uniform_location, xx ctx.lights.point[8].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_74_uniform_location, ctx.lights.point[9].position.x, ctx.lights.point[9].position.y, ctx.lights.point[9].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_75_uniform_location, ctx.lights.point[9].color.x, ctx.lights.point[9].color.y, ctx.lights.point[9].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_76_uniform_location, ctx.lights.point[9].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_77_uniform_location, ctx.lights.point[9].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_78_uniform_location, xx ctx.lights.point[9].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_79_uniform_location, ctx.lights.point[10].position.x, ctx.lights.point[10].position.y, ctx.lights.point[10].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_80_uniform_location, ctx.lights.point[10].color.x, ctx.lights.point[10].color.y, ctx.lights.point[10].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_81_uniform_location, ctx.lights.point[10].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_82_uniform_location, ctx.lights.point[10].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_83_uniform_location, xx ctx.lights.point[10].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_84_uniform_location, ctx.lights.point[11].position.x, ctx.lights.point[11].position.y, ctx.lights.point[11].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_85_uniform_location, ctx.lights.point[11].color.x, ctx.lights.point[11].color.y, ctx.lights.point[11].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_86_uniform_location, ctx.lights.point[11].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_87_uniform_location, ctx.lights.point[11].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_88_uniform_location, xx ctx.lights.point[11].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_89_uniform_location, ctx.lights.point[12].position.x, ctx.lights.point[12].position.y, ctx.lights.point[12].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_90_uniform_location, ctx.lights.point[12].color.x, ctx.lights.point[12].color.y, ctx.lights.point[12].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_91_uniform_location, ctx.lights.point[12].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_92_uniform_location, ctx.lights.point[12].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_93_uniform_location, xx ctx.lights.point[12].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_94_uniform_location, ctx.lights.point[13].position.x, ctx.lights.point[13].position.y, ctx.lights.point[13].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_95_uniform_location, ctx.lights.point[13].color.x, ctx.lights.point[13].color.y, ctx.lights.point[13].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_96_uniform_location, ctx.lights.point[13].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_97_uniform_location, ctx.lights.point[13].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_98_uniform_location, xx ctx.lights.point[13].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_99_uniform_location, ctx.lights.point[14].position.x, ctx.lights.point[14].position.y, ctx.lights.point[14].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_100_uniform_location, ctx.lights.point[14].color.x, ctx.lights.point[14].color.y, ctx.lights.point[14].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_101_uniform_location, ctx.lights.point[14].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_102_uniform_location, ctx.lights.point[14].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_103_uniform_location, xx ctx.lights.point[14].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_104_uniform_location, ctx.lights.point[15].position.x, ctx.lights.point[15].position.y, ctx.lights.point[15].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_105_uniform_location, ctx.lights.point[15].color.x, ctx.lights.point[15].color.y, ctx.lights.point[15].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_106_uniform_location, ctx.lights.point[15].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_107_uniform_location, ctx.lights.point[15].range);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_108_uniform_location, xx ctx.lights.point[15].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_109_uniform_location, ctx.lights.spot[0].position.x, ctx.lights.spot[0].position.y, ctx.lights.spot[0].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_110_uniform_location, ctx.lights.spot[0].direction.x, ctx.lights.spot[0].direction.y, ctx.lights.spot[0].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_111_uniform_location, ctx.lights.spot[0].color.x, ctx.lights.spot[0].color.y, ctx.lights.spot[0].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_112_uniform_location, ctx.lights.spot[0].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_113_uniform_location, ctx.lights.spot[0].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_114_uniform_location, ctx.lights.spot[0].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_115_uniform_location, ctx.lights.spot[0].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_116_uniform_location, xx ctx.lights.spot[0].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_117_uniform_location, ctx.lights.spot[1].position.x, ctx.lights.spot[1].position.y, ctx.lights.spot[1].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_118_uniform_location, ctx.lights.spot[1].direction.x, ctx.lights.spot[1].direction.y, ctx.lights.spot[1].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_119_uniform_location, ctx.lights.spot[1].color.x, ctx.lights.spot[1].color.y, ctx.lights.spot[1].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_120_uniform_location, ctx.lights.spot[1].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_121_uniform_location, ctx.lights.spot[1].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_122_uniform_location, ctx.lights.spot[1].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_123_uniform_location, ctx.lights.spot[1].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_124_uniform_location, xx ctx.lights.spot[1].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_125_uniform_location, ctx.lights.spot[2].position.x, ctx.lights.spot[2].position.y, ctx.lights.spot[2].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_126_uniform_location, ctx.lights.spot[2].direction.x, ctx.lights.spot[2].direction.y, ctx.lights.spot[2].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_127_uniform_location, ctx.lights.spot[2].color.x, ctx.lights.spot[2].color.y, ctx.lights.spot[2].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_128_uniform_location, ctx.lights.spot[2].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_129_uniform_location, ctx.lights.spot[2].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_130_uniform_location, ctx.lights.spot[2].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_131_uniform_location, ctx.lights.spot[2].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_132_uniform_location, xx ctx.lights.spot[2].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_133_uniform_location, ctx.lights.spot[3].position.x, ctx.lights.spot[3].position.y, ctx.lights.spot[3].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_134_uniform_location, ctx.lights.spot[3].direction.x, ctx.lights.spot[3].direction.y, ctx.lights.spot[3].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_135_uniform_location, ctx.lights.spot[3].color.x, ctx.lights.spot[3].color.y, ctx.lights.spot[3].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_136_uniform_location, ctx.lights.spot[3].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_137_uniform_location, ctx.lights.spot[3].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_138_uniform_location, ctx.lights.spot[3].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_139_uniform_location, ctx.lights.spot[3].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_140_uniform_location, xx ctx.lights.spot[3].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_141_uniform_location, ctx.lights.spot[4].position.x, ctx.lights.spot[4].position.y, ctx.lights.spot[4].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_142_uniform_location, ctx.lights.spot[4].direction.x, ctx.lights.spot[4].direction.y, ctx.lights.spot[4].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_143_uniform_location, ctx.lights.spot[4].color.x, ctx.lights.spot[4].color.y, ctx.lights.spot[4].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_144_uniform_location, ctx.lights.spot[4].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_145_uniform_location, ctx.lights.spot[4].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_146_uniform_location, ctx.lights.spot[4].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_147_uniform_location, ctx.lights.spot[4].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_148_uniform_location, xx ctx.lights.spot[4].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_149_uniform_location, ctx.lights.spot[5].position.x, ctx.lights.spot[5].position.y, ctx.lights.spot[5].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_150_uniform_location, ctx.lights.spot[5].direction.x, ctx.lights.spot[5].direction.y, ctx.lights.spot[5].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_151_uniform_location, ctx.lights.spot[5].color.x, ctx.lights.spot[5].color.y, ctx.lights.spot[5].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_152_uniform_location, ctx.lights.spot[5].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_153_uniform_location, ctx.lights.spot[5].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_154_uniform_location, ctx.lights.spot[5].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_155_uniform_location, ctx.lights.spot[5].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_156_uniform_location, xx ctx.lights.spot[5].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_157_uniform_location, ctx.lights.spot[6].position.x, ctx.lights.spot[6].position.y, ctx.lights.spot[6].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_158_uniform_location, ctx.lights.spot[6].direction.x, ctx.lights.spot[6].direction.y, ctx.lights.spot[6].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_159_uniform_location, ctx.lights.spot[6].color.x, ctx.lights.spot[6].color.y, ctx.lights.spot[6].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_160_uniform_location, ctx.lights.spot[6].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_161_uniform_location, ctx.lights.spot[6].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_162_uniform_location, ctx.lights.spot[6].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_163_uniform_location, ctx.lights.spot[6].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_164_uniform_location, xx ctx.lights.spot[6].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_165_uniform_location, ctx.lights.spot[7].position.x, ctx.lights.spot[7].position.y, ctx.lights.spot[7].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_166_uniform_location, ctx.lights.spot[7].direction.x, ctx.lights.spot[7].direction.y, ctx.lights.spot[7].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_167_uniform_location, ctx.lights.spot[7].color.x, ctx.lights.spot[7].color.y, ctx.lights.spot[7].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_168_uniform_location, ctx.lights.spot[7].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_169_uniform_location, ctx.lights.spot[7].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_170_uniform_location, ctx.lights.spot[7].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_171_uniform_location, ctx.lights.spot[7].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_172_uniform_location, xx ctx.lights.spot[7].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_173_uniform_location, ctx.lights.spot[8].position.x, ctx.lights.spot[8].position.y, ctx.lights.spot[8].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_174_uniform_location, ctx.lights.spot[8].direction.x, ctx.lights.spot[8].direction.y, ctx.lights.spot[8].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_175_uniform_location, ctx.lights.spot[8].color.x, ctx.lights.spot[8].color.y, ctx.lights.spot[8].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_176_uniform_location, ctx.lights.spot[8].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_177_uniform_location, ctx.lights.spot[8].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_178_uniform_location, ctx.lights.spot[8].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_179_uniform_location, ctx.lights.spot[8].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_180_uniform_location, xx ctx.lights.spot[8].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_181_uniform_location, ctx.lights.spot[9].position.x, ctx.lights.spot[9].position.y, ctx.lights.spot[9].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_182_uniform_location, ctx.lights.spot[9].direction.x, ctx.lights.spot[9].direction.y, ctx.lights.spot[9].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_183_uniform_location, ctx.lights.spot[9].color.x, ctx.lights.spot[9].color.y, ctx.lights.spot[9].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_184_uniform_location, ctx.lights.spot[9].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_185_uniform_location, ctx.lights.spot[9].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_186_uniform_location, ctx.lights.spot[9].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_187_uniform_location, ctx.lights.spot[9].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_188_uniform_location, xx ctx.lights.spot[9].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_189_uniform_location, ctx.lights.spot[10].position.x, ctx.lights.spot[10].position.y, ctx.lights.spot[10].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_190_uniform_location, ctx.lights.spot[10].direction.x, ctx.lights.spot[10].direction.y, ctx.lights.spot[10].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_191_uniform_location, ctx.lights.spot[10].color.x, ctx.lights.spot[10].color.y, ctx.lights.spot[10].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_192_uniform_location, ctx.lights.spot[10].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_193_uniform_location, ctx.lights.spot[10].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_194_uniform_location, ctx.lights.spot[10].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_195_uniform_location, ctx.lights.spot[10].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_196_uniform_location, xx ctx.lights.spot[10].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_197_uniform_location, ctx.lights.spot[11].position.x, ctx.lights.spot[11].position.y, ctx.lights.spot[11].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_198_uniform_location, ctx.lights.spot[11].direction.x, ctx.lights.spot[11].direction.y, ctx.lights.spot[11].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_199_uniform_location, ctx.lights.spot[11].color.x, ctx.lights.spot[11].color.y, ctx.lights.spot[11].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_200_uniform_location, ctx.lights.spot[11].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_201_uniform_location, ctx.lights.spot[11].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_202_uniform_location, ctx.lights.spot[11].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_203_uniform_location, ctx.lights.spot[11].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_204_uniform_location, xx ctx.lights.spot[11].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_205_uniform_location, ctx.lights.spot[12].position.x, ctx.lights.spot[12].position.y, ctx.lights.spot[12].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_206_uniform_location, ctx.lights.spot[12].direction.x, ctx.lights.spot[12].direction.y, ctx.lights.spot[12].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_207_uniform_location, ctx.lights.spot[12].color.x, ctx.lights.spot[12].color.y, ctx.lights.spot[12].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_208_uniform_location, ctx.lights.spot[12].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_209_uniform_location, ctx.lights.spot[12].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_210_uniform_location, ctx.lights.spot[12].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_211_uniform_location, ctx.lights.spot[12].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_212_uniform_location, xx ctx.lights.spot[12].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_213_uniform_location, ctx.lights.spot[13].position.x, ctx.lights.spot[13].position.y, ctx.lights.spot[13].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_214_uniform_location, ctx.lights.spot[13].direction.x, ctx.lights.spot[13].direction.y, ctx.lights.spot[13].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_215_uniform_location, ctx.lights.spot[13].color.x, ctx.lights.spot[13].color.y, ctx.lights.spot[13].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_216_uniform_location, ctx.lights.spot[13].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_217_uniform_location, ctx.lights.spot[13].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_218_uniform_location, ctx.lights.spot[13].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_219_uniform_location, ctx.lights.spot[13].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_220_uniform_location, xx ctx.lights.spot[13].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_221_uniform_location, ctx.lights.spot[14].position.x, ctx.lights.spot[14].position.y, ctx.lights.spot[14].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_222_uniform_location, ctx.lights.spot[14].direction.x, ctx.lights.spot[14].direction.y, ctx.lights.spot[14].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_223_uniform_location, ctx.lights.spot[14].color.x, ctx.lights.spot[14].color.y, ctx.lights.spot[14].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_224_uniform_location, ctx.lights.spot[14].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_225_uniform_location, ctx.lights.spot[14].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_226_uniform_location, ctx.lights.spot[14].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_227_uniform_location, ctx.lights.spot[14].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_228_uniform_location, xx ctx.lights.spot[14].enabled);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_229_uniform_location, ctx.lights.spot[15].position.x, ctx.lights.spot[15].position.y, ctx.lights.spot[15].position.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_230_uniform_location, ctx.lights.spot[15].direction.x, ctx.lights.spot[15].direction.y, ctx.lights.spot[15].direction.z);
-    gl_set_uniform_3f_on_active_shader_program(renderer.typed_231_uniform_location, ctx.lights.spot[15].color.x, ctx.lights.spot[15].color.y, ctx.lights.spot[15].color.z);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_232_uniform_location, ctx.lights.spot[15].intensity);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_233_uniform_location, ctx.lights.spot[15].range);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_234_uniform_location, ctx.lights.spot[15].inner_cos);
-    gl_set_uniform_1f_on_active_shader_program(renderer.typed_235_uniform_location, ctx.lights.spot[15].outer_cos);
-    gl_set_uniform_1i_on_active_shader_program(renderer.typed_236_uniform_location, xx ctx.lights.spot[15].enabled);
-    gl_set_active_texture_unit(GL_TEXTURE0);
-    gl_clear_active_shader_program();
+
 }
 
 
@@ -666,250 +83,20 @@ init :: (using renderer : *Blinn_Phong_Renderer) -> bool {
     if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
     init_buffers_no_data(renderer);
 
+    assert(init(*renderer.local_to_world_matrix_indices, reserved_count = 1));
 
-    typed_0_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "vertex_uniforms.object_transforms");
-    typed_1_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "vertex_uniforms.world_to_camera");
-    typed_2_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "vertex_uniforms.camera_to_clip");
-    typed_3_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "resources.textures");
-    typed_4_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "resources.bounding_boxes");
-    typed_5_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "resources.materials");
-    typed_6_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "camera_position");
-    typed_7_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "fallback_light_direction");
-    typed_8_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "ambient");
-    typed_9_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "specular_strength");
-    typed_10_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional_count");
-    typed_11_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point_count");
-    typed_12_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot_count");
-    typed_13_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[0].direction");
-    typed_14_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[0].color");
-    typed_15_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[0].intensity");
-    typed_16_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[0].enabled");
-    typed_17_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[1].direction");
-    typed_18_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[1].color");
-    typed_19_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[1].intensity");
-    typed_20_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[1].enabled");
-    typed_21_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[2].direction");
-    typed_22_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[2].color");
-    typed_23_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[2].intensity");
-    typed_24_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[2].enabled");
-    typed_25_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[3].direction");
-    typed_26_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[3].color");
-    typed_27_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[3].intensity");
-    typed_28_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.directional[3].enabled");
-    typed_29_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[0].position");
-    typed_30_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[0].color");
-    typed_31_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[0].intensity");
-    typed_32_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[0].range");
-    typed_33_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[0].enabled");
-    typed_34_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[1].position");
-    typed_35_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[1].color");
-    typed_36_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[1].intensity");
-    typed_37_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[1].range");
-    typed_38_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[1].enabled");
-    typed_39_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[2].position");
-    typed_40_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[2].color");
-    typed_41_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[2].intensity");
-    typed_42_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[2].range");
-    typed_43_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[2].enabled");
-    typed_44_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[3].position");
-    typed_45_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[3].color");
-    typed_46_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[3].intensity");
-    typed_47_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[3].range");
-    typed_48_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[3].enabled");
-    typed_49_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[4].position");
-    typed_50_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[4].color");
-    typed_51_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[4].intensity");
-    typed_52_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[4].range");
-    typed_53_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[4].enabled");
-    typed_54_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[5].position");
-    typed_55_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[5].color");
-    typed_56_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[5].intensity");
-    typed_57_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[5].range");
-    typed_58_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[5].enabled");
-    typed_59_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[6].position");
-    typed_60_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[6].color");
-    typed_61_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[6].intensity");
-    typed_62_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[6].range");
-    typed_63_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[6].enabled");
-    typed_64_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[7].position");
-    typed_65_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[7].color");
-    typed_66_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[7].intensity");
-    typed_67_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[7].range");
-    typed_68_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[7].enabled");
-    typed_69_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[8].position");
-    typed_70_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[8].color");
-    typed_71_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[8].intensity");
-    typed_72_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[8].range");
-    typed_73_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[8].enabled");
-    typed_74_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[9].position");
-    typed_75_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[9].color");
-    typed_76_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[9].intensity");
-    typed_77_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[9].range");
-    typed_78_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[9].enabled");
-    typed_79_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[10].position");
-    typed_80_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[10].color");
-    typed_81_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[10].intensity");
-    typed_82_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[10].range");
-    typed_83_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[10].enabled");
-    typed_84_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[11].position");
-    typed_85_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[11].color");
-    typed_86_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[11].intensity");
-    typed_87_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[11].range");
-    typed_88_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[11].enabled");
-    typed_89_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[12].position");
-    typed_90_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[12].color");
-    typed_91_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[12].intensity");
-    typed_92_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[12].range");
-    typed_93_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[12].enabled");
-    typed_94_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[13].position");
-    typed_95_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[13].color");
-    typed_96_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[13].intensity");
-    typed_97_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[13].range");
-    typed_98_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[13].enabled");
-    typed_99_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[14].position");
-    typed_100_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[14].color");
-    typed_101_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[14].intensity");
-    typed_102_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[14].range");
-    typed_103_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[14].enabled");
-    typed_104_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[15].position");
-    typed_105_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[15].color");
-    typed_106_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[15].intensity");
-    typed_107_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[15].range");
-    typed_108_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.point[15].enabled");
-    typed_109_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[0].position");
-    typed_110_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[0].direction");
-    typed_111_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[0].color");
-    typed_112_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[0].intensity");
-    typed_113_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[0].range");
-    typed_114_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[0].inner_cos");
-    typed_115_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[0].outer_cos");
-    typed_116_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[0].enabled");
-    typed_117_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[1].position");
-    typed_118_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[1].direction");
-    typed_119_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[1].color");
-    typed_120_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[1].intensity");
-    typed_121_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[1].range");
-    typed_122_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[1].inner_cos");
-    typed_123_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[1].outer_cos");
-    typed_124_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[1].enabled");
-    typed_125_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[2].position");
-    typed_126_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[2].direction");
-    typed_127_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[2].color");
-    typed_128_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[2].intensity");
-    typed_129_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[2].range");
-    typed_130_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[2].inner_cos");
-    typed_131_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[2].outer_cos");
-    typed_132_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[2].enabled");
-    typed_133_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[3].position");
-    typed_134_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[3].direction");
-    typed_135_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[3].color");
-    typed_136_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[3].intensity");
-    typed_137_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[3].range");
-    typed_138_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[3].inner_cos");
-    typed_139_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[3].outer_cos");
-    typed_140_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[3].enabled");
-    typed_141_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[4].position");
-    typed_142_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[4].direction");
-    typed_143_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[4].color");
-    typed_144_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[4].intensity");
-    typed_145_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[4].range");
-    typed_146_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[4].inner_cos");
-    typed_147_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[4].outer_cos");
-    typed_148_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[4].enabled");
-    typed_149_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[5].position");
-    typed_150_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[5].direction");
-    typed_151_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[5].color");
-    typed_152_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[5].intensity");
-    typed_153_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[5].range");
-    typed_154_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[5].inner_cos");
-    typed_155_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[5].outer_cos");
-    typed_156_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[5].enabled");
-    typed_157_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[6].position");
-    typed_158_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[6].direction");
-    typed_159_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[6].color");
-    typed_160_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[6].intensity");
-    typed_161_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[6].range");
-    typed_162_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[6].inner_cos");
-    typed_163_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[6].outer_cos");
-    typed_164_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[6].enabled");
-    typed_165_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[7].position");
-    typed_166_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[7].direction");
-    typed_167_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[7].color");
-    typed_168_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[7].intensity");
-    typed_169_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[7].range");
-    typed_170_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[7].inner_cos");
-    typed_171_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[7].outer_cos");
-    typed_172_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[7].enabled");
-    typed_173_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[8].position");
-    typed_174_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[8].direction");
-    typed_175_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[8].color");
-    typed_176_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[8].intensity");
-    typed_177_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[8].range");
-    typed_178_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[8].inner_cos");
-    typed_179_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[8].outer_cos");
-    typed_180_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[8].enabled");
-    typed_181_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[9].position");
-    typed_182_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[9].direction");
-    typed_183_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[9].color");
-    typed_184_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[9].intensity");
-    typed_185_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[9].range");
-    typed_186_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[9].inner_cos");
-    typed_187_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[9].outer_cos");
-    typed_188_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[9].enabled");
-    typed_189_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[10].position");
-    typed_190_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[10].direction");
-    typed_191_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[10].color");
-    typed_192_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[10].intensity");
-    typed_193_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[10].range");
-    typed_194_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[10].inner_cos");
-    typed_195_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[10].outer_cos");
-    typed_196_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[10].enabled");
-    typed_197_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[11].position");
-    typed_198_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[11].direction");
-    typed_199_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[11].color");
-    typed_200_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[11].intensity");
-    typed_201_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[11].range");
-    typed_202_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[11].inner_cos");
-    typed_203_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[11].outer_cos");
-    typed_204_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[11].enabled");
-    typed_205_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[12].position");
-    typed_206_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[12].direction");
-    typed_207_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[12].color");
-    typed_208_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[12].intensity");
-    typed_209_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[12].range");
-    typed_210_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[12].inner_cos");
-    typed_211_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[12].outer_cos");
-    typed_212_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[12].enabled");
-    typed_213_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[13].position");
-    typed_214_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[13].direction");
-    typed_215_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[13].color");
-    typed_216_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[13].intensity");
-    typed_217_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[13].range");
-    typed_218_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[13].inner_cos");
-    typed_219_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[13].outer_cos");
-    typed_220_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[13].enabled");
-    typed_221_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[14].position");
-    typed_222_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[14].direction");
-    typed_223_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[14].color");
-    typed_224_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[14].intensity");
-    typed_225_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[14].range");
-    typed_226_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[14].inner_cos");
-    typed_227_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[14].outer_cos");
-    typed_228_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[14].enabled");
-    typed_229_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[15].position");
-    typed_230_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[15].direction");
-    typed_231_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[15].color");
-    typed_232_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[15].intensity");
-    typed_233_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[15].range");
-    typed_234_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[15].inner_cos");
-    typed_235_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[15].outer_cos");
-    typed_236_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "lights.spot[15].enabled");
+    cache_uniform_bindings(renderer);
+    for *matrix: renderer.uniform_bindings.local_to_world_matrices if !set_cached_uniform(renderer.shader_program_gl_handle, matrix, Matrix4_Identity) return false;
 
     return true;
 }
 
 
 deinit :: (using renderer : *Blinn_Phong_Renderer) {
+    renderer.uniform_bindings=.{};
+    gl_delete_samplers(renderer.filter_samplers);
+    deinit(*local_to_world_matrix_indices);
+
     deinit(*psr);
 
     gl_delete_buffer(positions_buffer_gl_handle);
@@ -917,7 +104,117 @@ deinit :: (using renderer : *Blinn_Phong_Renderer) {
     gl_delete_buffer(tangents_buffer_gl_handle);
     gl_delete_buffer(uvs_buffer_gl_handle);
     gl_delete_buffer(material_indices_buffer_gl_handle);
-    gl_delete_buffer(local_to_world_indices_buffer_gl_handle);
+    gl_delete_buffer(local_to_world_index_buffer_gl_handle);
+}
+
+// Refresh destinations after linking; existing owned CPU values survive a rebind.
+cache_uniform_bindings :: (using renderer:*Blinn_Phong_Renderer) {
+    initialize_sampler_units:=uniform_bindings.packed_material_textures.textures.binding.reference.program==0;
+    rebind_cached_uniform(*uniform_bindings.world_to_camera,shader_program_gl_handle,"world_to_camera");
+    rebind_cached_uniform(*uniform_bindings.camera_to_clip,shader_program_gl_handle,"camera_to_clip");
+    rebind_cached_uniform(*uniform_bindings.packed_material_textures.textures,shader_program_gl_handle,"packed_material_textures.textures");
+    rebind_cached_uniform(*uniform_bindings.packed_material_textures.bounding_boxes,shader_program_gl_handle,"packed_material_textures.bounding_boxes");
+    rebind_cached_uniform(*uniform_bindings.packed_material_textures.materials,shader_program_gl_handle,"packed_material_textures.materials");
+    rebind_cached_uniform(*uniform_bindings.camera_position,shader_program_gl_handle,"camera_position");
+    rebind_cached_uniform(*uniform_bindings.fallback_light_direction,shader_program_gl_handle,"fallback_light_direction");
+    rebind_cached_uniform(*uniform_bindings.ambient,shader_program_gl_handle,"ambient");
+    rebind_cached_uniform(*uniform_bindings.specular_strength,shader_program_gl_handle,"specular_strength");
+    rebind_cached_uniform(*uniform_bindings.lights.directional_count,shader_program_gl_handle,"lights.directional_count");
+    rebind_cached_uniform(*uniform_bindings.lights.point_count,shader_program_gl_handle,"lights.point_count");
+    rebind_cached_uniform(*uniform_bindings.lights.spot_count,shader_program_gl_handle,"lights.spot_count");
+    for i:0..4-1 {
+        rebind_cached_uniform(*uniform_bindings.lights.directional[i].direction,shader_program_gl_handle,tprint("lights.directional[%].direction", i));
+        rebind_cached_uniform(*uniform_bindings.lights.directional[i].color,shader_program_gl_handle,tprint("lights.directional[%].color", i));
+        rebind_cached_uniform(*uniform_bindings.lights.directional[i].intensity,shader_program_gl_handle,tprint("lights.directional[%].intensity", i));
+        rebind_cached_uniform(*uniform_bindings.lights.directional[i].enabled,shader_program_gl_handle,tprint("lights.directional[%].enabled", i));
+    }
+    for i:0..16-1 {
+        rebind_cached_uniform(*uniform_bindings.lights.point[i].position,shader_program_gl_handle,tprint("lights.point[%].position", i));
+        rebind_cached_uniform(*uniform_bindings.lights.point[i].color,shader_program_gl_handle,tprint("lights.point[%].color", i));
+        rebind_cached_uniform(*uniform_bindings.lights.point[i].intensity,shader_program_gl_handle,tprint("lights.point[%].intensity", i));
+        rebind_cached_uniform(*uniform_bindings.lights.point[i].range,shader_program_gl_handle,tprint("lights.point[%].range", i));
+        rebind_cached_uniform(*uniform_bindings.lights.point[i].enabled,shader_program_gl_handle,tprint("lights.point[%].enabled", i));
+    }
+    for i:0..16-1 {
+        rebind_cached_uniform(*uniform_bindings.lights.spot[i].position,shader_program_gl_handle,tprint("lights.spot[%].position", i));
+        rebind_cached_uniform(*uniform_bindings.lights.spot[i].direction,shader_program_gl_handle,tprint("lights.spot[%].direction", i));
+        rebind_cached_uniform(*uniform_bindings.lights.spot[i].color,shader_program_gl_handle,tprint("lights.spot[%].color", i));
+        rebind_cached_uniform(*uniform_bindings.lights.spot[i].intensity,shader_program_gl_handle,tprint("lights.spot[%].intensity", i));
+        rebind_cached_uniform(*uniform_bindings.lights.spot[i].range,shader_program_gl_handle,tprint("lights.spot[%].range", i));
+        rebind_cached_uniform(*uniform_bindings.lights.spot[i].inner_cos,shader_program_gl_handle,tprint("lights.spot[%].inner_cos", i));
+        rebind_cached_uniform(*uniform_bindings.lights.spot[i].outer_cos,shader_program_gl_handle,tprint("lights.spot[%].outer_cos", i));
+        rebind_cached_uniform(*uniform_bindings.lights.spot[i].enabled,shader_program_gl_handle,tprint("lights.spot[%].enabled", i));
+    }
+    for i:0..1024-1 {
+        rebind_cached_uniform_array_element(*uniform_bindings.local_to_world_matrices[i],shader_program_gl_handle,"local_to_world_matrices",cast(s32)i);
+    }
+    if initialize_sampler_units {
+    next_unit:GL_Texture_Unit;
+    if gl_uniform_binding_is_valid(renderer.uniform_bindings.packed_material_textures.textures.binding) { set_cached_uniform(shader_program_gl_handle,*renderer.uniform_bindings.packed_material_textures.textures,next_unit); next_unit += 1; }
+    if gl_uniform_binding_is_valid(renderer.uniform_bindings.packed_material_textures.bounding_boxes.binding) { set_cached_uniform(shader_program_gl_handle,*renderer.uniform_bindings.packed_material_textures.bounding_boxes,next_unit); next_unit += 1; }
+    if gl_uniform_binding_is_valid(renderer.uniform_bindings.packed_material_textures.materials.binding) { set_cached_uniform(shader_program_gl_handle,*renderer.uniform_bindings.packed_material_textures.materials,next_unit); next_unit += 1; }
+    }
+}
+
+// Draws flush automatically. Call explicitly before a manual draw or native readback.
+// A borrowed matrix view uploads values without copying ownership.
+flush_uniforms :: (renderer:*Blinn_Phong_Renderer, borrowed_local_to_world_matrices: []Cached_Uniform(Matrix4) = .[])->bool {
+    if !set_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.local_to_world_matrices[0],Matrix4_Identity) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.world_to_camera) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.camera_to_clip) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.packed_material_textures.textures) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.packed_material_textures.bounding_boxes) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.packed_material_textures.materials) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.camera_position) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.fallback_light_direction) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.ambient) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.specular_strength) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.lights.directional_count) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.lights.point_count) return false;
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.lights.spot_count) return false;
+    for *cached_element_0: renderer.uniform_bindings.lights.directional {
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.direction) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.color) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.intensity) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.enabled) return false;
+    }
+    for *cached_element_0: renderer.uniform_bindings.lights.point {
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.position) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.color) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.intensity) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.range) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.enabled) return false;
+    }
+    for *cached_element_0: renderer.uniform_bindings.lights.spot {
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.position) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.direction) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.color) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.intensity) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.range) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.inner_cos) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.outer_cos) return false;
+        if !flush_cached_uniform(renderer.shader_program_gl_handle,*cached_element_0.enabled) return false;
+    }
+    if borrowed_local_to_world_matrices.count {
+        if !flush_borrowed_local_to_world_matrices(renderer.shader_program_gl_handle,*renderer.uniform_bindings.local_to_world_matrices,borrowed_local_to_world_matrices) return false;
+    } else {
+        for *cached_element_1: renderer.uniform_bindings.local_to_world_matrices {
+            if !flush_cached_uniform(renderer.shader_program_gl_handle,cached_element_1) return false;
+        }
+    }
+    return true;
+}
+
+// Stage one owned value. Draws or flush_uniforms upload pending values.
+set_uniform :: (renderer:*Blinn_Phong_Renderer, uniform:*Cached_Uniform($T), value:T)->bool {
+    return set_cached_uniform(renderer.shader_program_gl_handle,uniform,value);
+}
+
+bind_texture_to_unit_selected_by_sampler_uniform :: (renderer:*Blinn_Phong_Renderer, sampler_uniform:*Cached_Uniform(GL_Texture_Unit), texture_handle:GL_Texture_Handle($Kind)) {
+    // Binding a texture needs the current sampler unit before the draw flush.
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,sampler_uniform) return;
+    if !gl_uniform_binding_is_valid(sampler_uniform.binding) return;
+    gl_bind_texture_to_unit_selected_by_sampler_uniform(renderer.shader_program_gl_handle,gl_native_uniform_location(sampler_uniform.binding),texture_handle);
 }
 
 
@@ -926,6 +223,10 @@ init_buffers_no_data :: (using apcr : *Blinn_Phong_Renderer) { // todo change re
 
     vertex_attribute_array_gl_handle = gl_create_vertex_array();
     gl_bind_vertex_array(vertex_attribute_array_gl_handle);
+
+
+    generate_buffer_for_vertex_attribute(*local_to_world_index_buffer_gl_handle, u32, max_num_elements_in_each_buffer);
+    init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, local_to_world_index_buffer_gl_handle, "local_to_world_index", 1, GL_UNSIGNED_INT, GL_FALSE, 0, null);
 
 
 
@@ -952,39 +253,9 @@ init_buffers_no_data :: (using apcr : *Blinn_Phong_Renderer) { // todo change re
     generate_buffer_for_vertex_attribute(*material_indices_buffer_gl_handle, s32, max_num_elements_in_each_buffer);
     init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, material_indices_buffer_gl_handle, "material_index", 1, GL_INT, GL_FALSE, 0, null);
 
-    generate_buffer_for_vertex_attribute(*local_to_world_indices_buffer_gl_handle, s32, max_num_elements_in_each_buffer);
-    init_vertex_attribute(shader_program_gl_handle, vertex_attribute_array_gl_handle, local_to_world_indices_buffer_gl_handle, "local_to_world_index", 1, GL_INT, GL_FALSE, 0, null);
-
 
 
 	gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
-}
-
-
-buffer_object :: (
-    using renderer : *Blinn_Phong_Renderer,
-    renderable : *$T/interface Blinn_Phong_Renderable,
-    budgeter: *GL_Budgeter = null,
-) -> success: bool {
-
-
-    object_index, success := buffer_object(renderer,
-            renderable.indices,
-
-            renderable.positions,
-            renderable.normals,
-            renderable.tangents,
-            renderable.uvs,
-            renderable.material_indices,
-            renderable.local_to_world_indices,
-            budgeter
-    );
-
-    if success {
-        renderable.object_index = object_index;
-
-    };
-    return success;
 }
 
 // todo ability to specify the transform matrix upon buffering?
@@ -996,22 +267,33 @@ buffer_object :: (
         tangents : [] Vector3,
         uvs : [] Vector2,
         material_indices : [] s32,
-        local_to_world_indices : [] s32,
 
         budgeter: *GL_Budgeter = null
 
-        ) -> object_index: u32, success: bool {
+        ) -> object_index: u32, local_to_world_index: u32, success: bool {
 
     /*
     note: we use the positions as count, becaues that is the actual data that needs to be in the buffer
     the indices use duplicates sometimes to refer to the same vertex multiple times.
     */
     length := positions.count;
-    if length == 0 { return 0, false; }
+    if length == 0 { return 0, 0, false; }
     index, success := allocate_buffered_object(*renderer.psr, cast(u32) length, indices);
     if !success {
         log("ran out of virtual memory");
-        return 0, false;
+        return 0, 0, false;
+    }
+
+    ltw_index_we_used, ltw_success := alloc_index(*local_to_world_matrix_indices);
+    if !ltw_success {
+        log("ran out of local_to_world matrix slots");
+        unbuffer_object(*renderer.psr, index);
+        return 0, 0, false;
+    }
+    if !set_cached_uniform(shader_program_gl_handle, *uniform_bindings.local_to_world_matrices[ltw_index_we_used], Matrix4_Identity) {
+        free_index(*local_to_world_matrix_indices, ltw_index_we_used);
+        unbuffer_object(*renderer.psr, index);
+        return 0, 0, false;
     }
 
 
@@ -1043,16 +325,18 @@ buffer_object :: (
     gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(s32), material_indices.count * size_of(s32), material_indices.data);
 
 
+    local_to_world_indices: [..] u32;
+    for 0..positions.count-1 array_add(*local_to_world_indices, ltw_index_we_used);
 
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, local_to_world_indices_buffer_gl_handle);
-    gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(s32), local_to_world_indices.count * size_of(s32), local_to_world_indices.data);
+    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, local_to_world_index_buffer_gl_handle);
+    gl_update_subdata_in_buffer_bound_to_binding_target(budgeter, GL_ARRAY_BUFFER, index * size_of(u32), local_to_world_indices.count * size_of(u32), local_to_world_indices.data, .COPY);
+
+    array_free(local_to_world_indices);
 
 
+    gl_unbind_vertex_array();
 
-
-    gl_bind_vertex_array(0);
-
-    return index, true;
+    return index, ltw_index_we_used, true;
 }
 
 /*
@@ -1081,59 +365,243 @@ rebuffer_object :: (using renderer : *Blinn_Phong_Renderer, renderable : $T/inte
     gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, material_indices_buffer_gl_handle);
     gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, renderable.object_index * size_of(s32), renderable.material_indices.count * size_of(s32), renderable.material_indices.data);
 
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, local_to_world_indices_buffer_gl_handle);
-    gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, renderable.object_index * size_of(s32), renderable.local_to_world_indices.count * size_of(s32), renderable.local_to_world_indices.data);
-
 
     gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
-    gl_bind_vertex_array(0);
+    gl_unbind_vertex_array();
 }
 
-render :: (using renderer : *Blinn_Phong_Renderer, primitive_mode: GLenum = GL_TRIANGLES) {
+// Indices are relative to this buffered object's first vertex.
+update_object_indices :: (renderer : *Blinn_Phong_Renderer, object_index : u32, indices : [] u32) -> bool {
+    return update_object_indices(*renderer.psr, object_index, indices);
+}
+
+update_object_indices :: (renderer : *Blinn_Phong_Renderer, renderable : $T/interface Blinn_Phong_Renderable, indices : [] u32) -> bool {
+    return update_object_indices(renderer, renderable.object_index, indices);
+}
+
+queue_render :: (renderer : *Blinn_Phong_Renderer, object_index : u32) {
+    queue_render(*renderer.psr, object_index);
+}
+
+
+// Release the geometry and matrix slot returned by buffer_object(vertices, indices).
+unbuffer_object :: (renderer: *Blinn_Phong_Renderer, object_index: u32, local_to_world_index: u32) {
+    unbuffer_object(*renderer.psr, object_index);
+    if free_index(*renderer.local_to_world_matrix_indices, local_to_world_index) set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[local_to_world_index], Matrix4_Identity);
+}
+
+buffer_object :: (renderer : *Blinn_Phong_Renderer, vertices : [] Lit_Material_Vertex, indices : [] u32) -> (object_index: u32, local_to_world_index: u32, success: bool) {
+    positions := NewArray(vertices.count, Vector3, initialized = false,, allocator = temp);
+    normals := NewArray(vertices.count, Vector3, initialized = false,, allocator = temp);
+    tangents := NewArray(vertices.count, Vector3, initialized = false,, allocator = temp);
+    uvs := NewArray(vertices.count, Vector2, initialized = false,, allocator = temp);
+    material_indices := NewArray(vertices.count, s32, initialized = false,, allocator = temp);
+    for vertex, i: vertices {
+        positions[i] = vertex.position;
+        normals[i] = vertex.normal;
+        tangents[i] = vertex.tangent;
+        uvs[i] = vertex.uv;
+        material_indices[i] = vertex.material_index;
+    }
+    index, matrix_slot, buffered := buffer_object(renderer, indices, positions, normals, tangents, uvs, material_indices, budgeter = null);
+    return index, matrix_slot, buffered;
+}
+
+
+// Custom passes borrow this owner's authoritative cached values. Native upload
+// needs contiguous matrices; stage only this temporary upload, never a second store.
+upload_local_to_world_matrices_to_bound_shader_program :: (renderer: *Blinn_Phong_Renderer) -> bool {
+    if gl_state.bound_shader_program == renderer.shader_program_gl_handle return flush_uniforms(renderer);
+    if !set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[0], Matrix4_Identity) return false;
+    count := renderer.local_to_world_matrix_indices.current_index;
+    matrices := NewArray(count, Matrix4,, allocator = temp);
+    for i: 0..count-1 matrices[i] = renderer.uniform_bindings.local_to_world_matrices[i].value;
+    return gl_upload_matrix_array_to_bound_shader_program("local_to_world_matrices", matrices);
+}
+
+set_local_to_world_matrix :: (renderer: *Blinn_Phong_Renderer, renderable: Blinn_Phong_Renderable, matrix: Matrix4) {
+    index := renderable.local_to_world_index;
+    if index == 0 {
+        set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[0], Matrix4_Identity);
+        return;
+    }
+    if index_is_allocated(*renderer.local_to_world_matrix_indices, index)
+        set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[index], matrix);
+}
+
+render :: (using renderer : *Blinn_Phong_Renderer, primitive_mode: GL_Primitive_Topology = .TRIANGLES) {
 
     // todo think about if we should be using temporary storage.
 
-    gl_set_active_shader_program(shader_program_gl_handle);
+    gl_bind_shader_program(shader_program_gl_handle);
 
 
 
     gl_bind_vertex_array(vertex_attribute_array_gl_handle);
     index_count := prepare_index_buffer_for_queued_objects(*renderer.psr);
+    if !flush_uniforms(renderer) {gl_unbind_vertex_array();gl_unbind_shader_program();return;}
+    filter_changes:=gl_start_state_recording();
+    defer if filter_changes.active gl_restore_state_changes(filter_changes);
+    gl_bind_texture_filter_for_draw(renderer.shader_program_gl_handle, gl_native_uniform_location(renderer.uniform_bindings.packed_material_textures.textures.binding), .TEXTURE_2D_ARRAY, .LINEAR, *renderer.filter_samplers[0]);
     gl_draw_indexed_vertices_from_bound_vertex_array(
         primitive_mode,
         index_count,
         GL_UNSIGNED_INT,
         cast(*void) 0);
+    gl_restore_state_changes(filter_changes);
     array_reset(*object_indices_to_render_this_frame);
 
-    gl_bind_vertex_array(0);
-    gl_clear_active_shader_program();
+    gl_unbind_vertex_array();
+    gl_unbind_shader_program();
+}
+
+
+Blinn_Phong_Renderable :: struct {
+    indices : [..] u32;
+    object_index : u32;
+
+    local_to_world_index : u32;
+
+    positions: [..] Vector3;
+    normals: [..] Vector3;
+    tangents: [..] Vector3;
+    uvs: [..] Vector2;
+    material_indices: [..] s32;
+
+}
+
+
+Blinn_Phong_Geometry :: struct {
+    indices : [..] u32;
+    positions: [..] Vector3;
+    normals: [..] Vector3;
+    tangents: [..] Vector3;
+    uvs: [..] Vector2;
+    material_indices: [..] s32;
+}
+
+assign_geometry_copy :: (renderable: *Blinn_Phong_Renderable, geometry: $T/interface Blinn_Phong_Geometry) {
+    array_copy(*renderable.indices, geometry.indices);
+    array_copy(*renderable.positions, geometry.positions);
+    array_copy(*renderable.normals, geometry.normals);
+    array_copy(*renderable.tangents, geometry.tangents);
+    array_copy(*renderable.uvs, geometry.uvs);
+    array_copy(*renderable.material_indices, geometry.material_indices);
+}
+
+assign_geometry :: (renderable: *Blinn_Phong_Renderable, geometry: $T/interface Blinn_Phong_Geometry) {
+    renderable.indices = geometry.indices;
+    renderable.positions = geometry.positions;
+    renderable.normals = geometry.normals;
+    renderable.tangents = geometry.tangents;
+    renderable.uvs = geometry.uvs;
+    renderable.material_indices = geometry.material_indices;
+}
+
+
+deinit :: (renderable: *Blinn_Phong_Renderable) {
+    array_free(renderable.indices);
+    array_free(renderable.positions);
+    array_free(renderable.normals);
+    array_free(renderable.tangents);
+    array_free(renderable.uvs);
+    array_free(renderable.material_indices);
+}
+
+/*
+
+so deinit exists but also unbuffer object exists, the difference is that deinit takes in a renderable and frees its CPU-side arrays and resets its transform slot, whereas unbuffer_object only frees the GPU-side virtual allocation, leaving the CPU data intact for potential re-buffering later.
+
+*/
+deinit :: (renderable: *Blinn_Phong_Renderable, renderer: *Blinn_Phong_Renderer) {
+    unbuffer_object(*renderer.psr, renderable.object_index);
+    if free_index(*renderer.local_to_world_matrix_indices, renderable.local_to_world_index) set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[renderable.local_to_world_index], Matrix4_Identity);
+    renderable.local_to_world_index = 0;
+    renderable.object_index = 0;
+    array_free(renderable.indices);
+    array_free(renderable.positions);
+    array_free(renderable.normals);
+    array_free(renderable.tangents);
+    array_free(renderable.uvs);
+    array_free(renderable.material_indices);
+}
+
+
+buffer_object :: (
+    using renderer : *Blinn_Phong_Renderer,
+    renderable : *$T/interface Blinn_Phong_Renderable,
+    budgeter: *GL_Budgeter = null,
+) -> success: bool {
+
+
+    object_index, local_to_world_index, success := buffer_object(renderer,
+            renderable.indices,
+
+            renderable.positions,
+            renderable.normals,
+            renderable.tangents,
+            renderable.uvs,
+            renderable.material_indices,
+            budgeter
+    );
+
+    if success {
+        renderable.object_index = object_index;
+        renderable.local_to_world_index = local_to_world_index;
+
+    };
+    return success;
+}
+
+
+unbuffer_object :: (renderer: *Blinn_Phong_Renderer, renderable: *Blinn_Phong_Renderable) {
+    unbuffer_object(*renderer.psr, renderable.object_index);
+    if free_index(*renderer.local_to_world_matrix_indices, renderable.local_to_world_index) set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[renderable.local_to_world_index], Matrix4_Identity);
+    renderable.local_to_world_index = 0;
+    renderable.object_index = 0;
+}
+
+
+queue_render :: (using renderer: *Blinn_Phong_Renderer, renderable: Blinn_Phong_Renderable) {
+    queue_render(*renderer.psr, renderable.object_index);
 }
 
 Blinn_Phong_Vertex_Source :: #string END_Blinn_Phong_Vertex_Source
 #version 330 core
-// Generated from Jai procedure mesh_vertex_shader.
-struct Mesh_Transform_Result {
+// Generated from Jai procedure lit_material_vertex_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+struct Lit_Material_Transform_Result {
     vec4 position;
     vec3 normal;
     vec3 tangent;
-};
-struct Mesh_Vertex_Uniforms {
-    sampler2D object_transforms;
-    mat4 world_to_camera;
-    mat4 camera_to_clip;
 };
 struct GLSL_Vertex_Shader_Input_Built_In_Variables {
     int vertex_index;
     int instance_index;
 };
-struct Mesh_Vertex {
+struct Lit_Material_Vertex {
     vec3 position;
     vec3 normal;
     vec3 tangent;
     vec2 uv;
     int material_index;
-    int local_to_world_index;
+    uint local_to_world_index;
     GLSL_Vertex_Shader_Input_Built_In_Variables gpu;
 };
 in vec3 position;
@@ -1141,27 +609,25 @@ in vec3 normal;
 in vec3 tangent;
 in vec2 uv;
 in int material_index;
-in int local_to_world_index;
+in uint local_to_world_index;
 out vec3 passthrough_world_position;
 out vec3 passthrough_normal;
 out vec3 passthrough_tangent;
 out vec2 passthrough_uv;
 flat out int passthrough_material_index;
-uniform Mesh_Vertex_Uniforms vertex_uniforms;
+uniform mat4 local_to_world_matrices[1024];
+uniform mat4 world_to_camera;
+uniform mat4 camera_to_clip;
 
-vec4 jai_mesh_transform(sampler2D table, int index, vec4 value) {
-    return vec4(dot(texelFetch(table, ivec2(0, index), 0), value), dot(texelFetch(table, ivec2(1, index), 0), value), dot(texelFetch(table, ivec2(2, index), 0), value), dot(texelFetch(table, ivec2(3, index), 0), value));
-}
-
-Mesh_Transform_Result jai_mesh_world_geometry(Mesh_Vertex_Uniforms uniforms, Mesh_Vertex jai_var_input) {
-    vec4 p = jai_mesh_transform(uniforms.object_transforms, jai_var_input.local_to_world_index, vec4(jai_var_input.position.x, jai_var_input.position.y, jai_var_input.position.z, 1.0));
-    vec4 n = jai_mesh_transform(uniforms.object_transforms, jai_var_input.local_to_world_index, vec4(jai_var_input.normal.x, jai_var_input.normal.y, jai_var_input.normal.z, 0.0));
-    vec4 t = jai_mesh_transform(uniforms.object_transforms, jai_var_input.local_to_world_index, vec4(jai_var_input.tangent.x, jai_var_input.tangent.y, jai_var_input.tangent.z, 0.0));
-    return Mesh_Transform_Result(p, normalize(vec3(n.x, n.y, n.z)), normalize(vec3(t.x, t.y, t.z)));
+Lit_Material_Transform_Result jai_lit_material_world_geometry(mat4 local_to_world, Lit_Material_Vertex jai_var_input) {
+    vec4 p = (local_to_world * vec4(jai_var_input.position.x, jai_var_input.position.y, jai_var_input.position.z, 1.0));
+    vec4 n = (local_to_world * vec4(jai_var_input.normal.x, jai_var_input.normal.y, jai_var_input.normal.z, 0.0));
+    vec4 t = (local_to_world * vec4(jai_var_input.tangent.x, jai_var_input.tangent.y, jai_var_input.tangent.z, 0.0));
+    return Lit_Material_Transform_Result(p, normalize(vec3(n.x, n.y, n.z)), normalize(vec3(t.x, t.y, t.z)));
 }
 
 void main() {
-    Mesh_Vertex jai_var_input;
+    Lit_Material_Vertex jai_var_input;
     jai_var_input.position = position;
     jai_var_input.normal = normal;
     jai_var_input.tangent = tangent;
@@ -1170,8 +636,8 @@ void main() {
     jai_var_input.local_to_world_index = local_to_world_index;
     jai_var_input.gpu.vertex_index = gl_VertexID;
     jai_var_input.gpu.instance_index = gl_InstanceID;
-    Mesh_Transform_Result world = jai_mesh_world_geometry(vertex_uniforms, jai_var_input);
-    gl_Position = ((vertex_uniforms.camera_to_clip * vertex_uniforms.world_to_camera) * world.position);
+    Lit_Material_Transform_Result world = jai_lit_material_world_geometry(local_to_world_matrices[jai_var_input.local_to_world_index], jai_var_input);
+    gl_Position = ((camera_to_clip * world_to_camera) * world.position);
     passthrough_world_position = vec3(world.position.x, world.position.y, world.position.z);
     passthrough_normal = world.normal;
     passthrough_tangent = world.tangent;
@@ -1184,10 +650,27 @@ END_Blinn_Phong_Vertex_Source
 Blinn_Phong_Fragment_Source :: #string END_Blinn_Phong_Fragment_Source
 #version 330 core
 // Generated from Jai procedure blinn_phong_fragment_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
 struct Packed_Material_Textures {
-    sampler2DArray textures;
-    sampler1D bounding_boxes;
-    sampler1D materials;
+    TextureUnitSampler2DArray textures;
+    TextureUnitSampler1D bounding_boxes;
+    TextureUnitSampler1D materials;
 };
 struct Blinn_Phong_Surface {
     vec3 diffuse;
@@ -1196,20 +679,20 @@ struct Blinn_Phong_Surface {
     float alpha;
     float shininess;
 };
-struct Mesh_Directional_Light {
+struct Lit_Material_Directional_Light {
     vec3 direction;
     vec3 color;
     float intensity;
     bool enabled;
 };
-struct Mesh_Point_Light {
+struct Lit_Material_Point_Light {
     vec3 position;
     vec3 color;
     float intensity;
     float range;
     bool enabled;
 };
-struct Mesh_Spot_Light {
+struct Lit_Material_Spot_Light {
     vec3 position;
     vec3 direction;
     vec3 color;
@@ -1219,13 +702,13 @@ struct Mesh_Spot_Light {
     float outer_cos;
     bool enabled;
 };
-struct Mesh_Lights {
+struct Lit_Material_Lights {
     int directional_count;
     int point_count;
     int spot_count;
-    Mesh_Directional_Light directional[4];
-    Mesh_Point_Light point[16];
-    Mesh_Spot_Light spot[16];
+    Lit_Material_Directional_Light directional[4];
+    Lit_Material_Point_Light point[16];
+    Lit_Material_Spot_Light spot[16];
 };
 in vec3 passthrough_world_position;
 in vec3 passthrough_normal;
@@ -1233,12 +716,12 @@ in vec3 passthrough_tangent;
 in vec2 passthrough_uv;
 flat in int passthrough_material_index;
 layout(location=0) out vec4 gpu_rendering_pipeline_stage_attachment_color;
-uniform Packed_Material_Textures resources;
+uniform Packed_Material_Textures packed_material_textures;
 uniform vec3 camera_position;
 uniform vec3 fallback_light_direction;
 uniform float ambient;
 uniform float specular_strength;
-uniform Mesh_Lights lights;
+uniform Lit_Material_Lights lights;
 
 vec4 jai_packed_material_sample(Packed_Material_Textures resources, vec2 uv, float layer, float box_index, vec4 fallback) {
     if (((layer < 0.0) || (box_index < 0.0))) {
@@ -1248,80 +731,88 @@ vec4 jai_packed_material_sample(Packed_Material_Textures resources, vec2 uv, flo
     return texture(resources.textures, vec3((box.x + (fract(uv.x) * box.z)), (box.y + (fract(uv.y) * box.w)), layer));
 }
 
-vec3 jai_mesh_normal_map(vec3 normal, vec3 tangent, vec4 sample, float scale) {
+vec3 jai_lit_material_normal_map(vec3 normal, vec3 tangent, vec4 sample, float scale) {
     vec3 n = normalize(normal);
     vec3 t = normalize((tangent - (n * dot(n, tangent))));
     vec3 b = normalize(cross(n, t));
     return normalize((((t * (((sample.x * 2.0) - 1.0) * scale)) + (b * (((sample.y * 2.0) - 1.0) * scale))) + (n * ((sample.z * 2.0) - 1.0))));
 }
 
-vec3 jai_mesh_multiply(vec3 a, vec3 b) {
+vec3 jai_lit_material_multiply(vec3 a, vec3 b) {
     return vec3((a.x * b.x), (a.y * b.y), (a.z * b.z));
 }
 
-vec3 jai_blinn_phong_light(Blinn_Phong_Surface surface, vec3 view, vec3 light, vec3 radiance, float strength) {
-    float diffuse = max(dot(surface.normal, light), 0.0);
-    float specular = (pow(max(dot(surface.normal, normalize((light + view))), 0.0), surface.shininess) * strength);
-    return jai_mesh_multiply(((surface.diffuse * diffuse) + (surface.specular * specular)), radiance);
+vec3 jai_blinn_phong_light(Blinn_Phong_Surface surface, vec3 direction_to_camera, vec3 direction_to_light, vec3 light_radiance, float specular_strength) {
+    float diffuse_weight = max(dot(surface.normal, direction_to_light), 0.0);
+    vec3 halfway_direction = normalize((direction_to_light + direction_to_camera));
+    float specular_weight = (pow(max(dot(surface.normal, halfway_direction), 0.0), surface.shininess) * specular_strength);
+    return jai_lit_material_multiply(((surface.diffuse * diffuse_weight) + (surface.specular * specular_weight)), light_radiance);
 }
 
 void main() {
-    int index = (passthrough_material_index * 5);
-    vec4 slot = texelFetch(resources.materials, index, 0);
-    vec4 factor = texelFetch(resources.materials, (index + 1), 0);
-    vec4 normal_slot = texelFetch(resources.materials, (index + 2), 0);
-    vec4 specular_slot = texelFetch(resources.materials, (index + 3), 0);
-    vec4 specular_factor = texelFetch(resources.materials, (index + 4), 0);
-    vec4 base = jai_packed_material_sample(resources, passthrough_uv, slot.x, slot.y, vec4(1.0, 1.0, 1.0, 1.0));
-    vec4 sg = jai_packed_material_sample(resources, passthrough_uv, specular_slot.x, specular_slot.y, vec4(1.0, 1.0, 1.0, 1.0));
-    vec3 normal = normalize(passthrough_normal);
-    if (((normal_slot.x >= 0.0) && (normal_slot.y >= 0.0))) {
-        vec4 sample = jai_packed_material_sample(resources, passthrough_uv, normal_slot.x, normal_slot.y, vec4(0.5, 0.5, 1.0, 1.0));
-        normal = jai_mesh_normal_map(normal, passthrough_tangent, sample, normal_slot.z);
+    int first_material_texel = (passthrough_material_index * 5);
+    vec4 diffuse_texture_reference = texelFetch(packed_material_textures.materials, first_material_texel, 0);
+    vec4 diffuse_color_factor = texelFetch(packed_material_textures.materials, (first_material_texel + 1), 0);
+    vec4 normal_texture_reference = texelFetch(packed_material_textures.materials, (first_material_texel + 2), 0);
+    vec4 specular_glossiness_texture_reference = texelFetch(packed_material_textures.materials, (first_material_texel + 3), 0);
+    vec4 specular_color_factor = texelFetch(packed_material_textures.materials, (first_material_texel + 4), 0);
+    vec4 sampled_diffuse_color = jai_packed_material_sample(packed_material_textures, passthrough_uv, diffuse_texture_reference.x, diffuse_texture_reference.y, vec4(1.0, 1.0, 1.0, 1.0));
+    vec4 sampled_specular_glossiness = jai_packed_material_sample(packed_material_textures, passthrough_uv, specular_glossiness_texture_reference.x, specular_glossiness_texture_reference.y, vec4(1.0, 1.0, 1.0, 1.0));
+    vec3 surface_normal = normalize(passthrough_normal);
+    if (((normal_texture_reference.x >= 0.0) && (normal_texture_reference.y >= 0.0))) {
+        vec4 sampled_normal_map = jai_packed_material_sample(packed_material_textures, passthrough_uv, normal_texture_reference.x, normal_texture_reference.y, vec4(0.5, 0.5, 1.0, 1.0));
+        surface_normal = jai_lit_material_normal_map(surface_normal, passthrough_tangent, sampled_normal_map, normal_texture_reference.z);
     }
-    float gloss = clamp((sg.w * specular_slot.z), 0.0, 1.0);
-    Blinn_Phong_Surface surface = Blinn_Phong_Surface(vec3((base.x * factor.x), (base.y * factor.y), (base.z * factor.z)), vec3((sg.x * specular_factor.x), (sg.y * specular_factor.y), (sg.z * specular_factor.z)), normal, (base.w * factor.w), (2.0 + ((gloss * gloss) * 254.0)));
-    vec3 view = normalize((camera_position - passthrough_world_position));
-    vec3 color = (surface.diffuse * ambient);
-    for (int i = 0, jai_glsl_range_end_0 = (clamp(lights.directional_count, 0, 4) - 1); i <= jai_glsl_range_end_0; ++i) {
-        Mesh_Directional_Light light = lights.directional[i];
-        if (!(light.enabled)) {
+    float sampled_glossiness = sampled_specular_glossiness.w;
+    float glossiness_factor = specular_glossiness_texture_reference.z;
+    float glossiness = clamp((sampled_glossiness * glossiness_factor), 0.0, 1.0);
+    vec3 diffuse_color = vec3((sampled_diffuse_color.x * diffuse_color_factor.x), (sampled_diffuse_color.y * diffuse_color_factor.y), (sampled_diffuse_color.z * diffuse_color_factor.z));
+    vec3 specular_color = vec3((sampled_specular_glossiness.x * specular_color_factor.x), (sampled_specular_glossiness.y * specular_color_factor.y), (sampled_specular_glossiness.z * specular_color_factor.z));
+    float opacity = (sampled_diffuse_color.w * diffuse_color_factor.w);
+    float shininess = (2.0 + ((glossiness * glossiness) * 254.0));
+    Blinn_Phong_Surface surface = Blinn_Phong_Surface(diffuse_color, specular_color, surface_normal, opacity, shininess);
+    vec3 direction_to_camera = normalize((camera_position - passthrough_world_position));
+    vec3 lit_color = (surface.diffuse * ambient);
+    for (int light_index = 0, jai_glsl_range_end_0 = (clamp(lights.directional_count, 0, 4) - 1); light_index <= jai_glsl_range_end_0; ++light_index) {
+        Lit_Material_Directional_Light directional_light = lights.directional[light_index];
+        if (!(directional_light.enabled)) {
             continue;
         }
-        color += jai_blinn_phong_light(surface, view, normalize(light.direction), (light.color * light.intensity), specular_strength);
+        lit_color += jai_blinn_phong_light(surface, direction_to_camera, normalize(directional_light.direction), (directional_light.color * directional_light.intensity), specular_strength);
     }
-    for (int i = 0, jai_glsl_range_end_1 = (clamp(lights.point_count, 0, 16) - 1); i <= jai_glsl_range_end_1; ++i) {
-        Mesh_Point_Light light = lights.point[i];
-        if (!(light.enabled)) {
+    for (int light_index = 0, jai_glsl_range_end_1 = (clamp(lights.point_count, 0, 16) - 1); light_index <= jai_glsl_range_end_1; ++light_index) {
+        Lit_Material_Point_Light point_light = lights.point[light_index];
+        if (!(point_light.enabled)) {
             continue;
         }
-        vec3 delta = (light.position - passthrough_world_position);
-        float distance = sqrt(max(dot(delta, delta), 0.0001));
-        float fade = 1.0;
-        if ((light.range > 0.0)) {
-            fade = clamp((1.0 - (distance / light.range)), 0.0, 1.0);
+        vec3 offset_to_light = (point_light.position - passthrough_world_position);
+        float distance_to_light = sqrt(max(dot(offset_to_light, offset_to_light), 0.0001));
+        float range_fade = 1.0;
+        if ((point_light.range > 0.0)) {
+            range_fade = clamp((1.0 - (distance_to_light / point_light.range)), 0.0, 1.0);
         }
-        color += jai_blinn_phong_light(surface, view, (delta / distance), (light.color * ((light.intensity * fade) * fade)), specular_strength);
+        lit_color += jai_blinn_phong_light(surface, direction_to_camera, (offset_to_light / distance_to_light), (point_light.color * ((point_light.intensity * range_fade) * range_fade)), specular_strength);
     }
-    for (int i = 0, jai_glsl_range_end_2 = (clamp(lights.spot_count, 0, 16) - 1); i <= jai_glsl_range_end_2; ++i) {
-        Mesh_Spot_Light light = lights.spot[i];
-        if (!(light.enabled)) {
+    for (int light_index = 0, jai_glsl_range_end_2 = (clamp(lights.spot_count, 0, 16) - 1); light_index <= jai_glsl_range_end_2; ++light_index) {
+        Lit_Material_Spot_Light spot_light = lights.spot[light_index];
+        if (!(spot_light.enabled)) {
             continue;
         }
-        vec3 delta = (light.position - passthrough_world_position);
-        float distance = sqrt(max(dot(delta, delta), 0.0001));
-        vec3 direction = (delta / distance);
-        float cone = clamp(((dot(normalize(light.direction), -(direction)) - light.outer_cos) / max((light.inner_cos - light.outer_cos), 0.0001)), 0.0, 1.0);
-        float fade = 1.0;
-        if ((light.range > 0.0)) {
-            fade = clamp((1.0 - (distance / light.range)), 0.0, 1.0);
+        vec3 offset_to_light = (spot_light.position - passthrough_world_position);
+        float distance_to_light = sqrt(max(dot(offset_to_light, offset_to_light), 0.0001));
+        vec3 direction_to_light = (offset_to_light / distance_to_light);
+        float spot_angle_cosine = dot(normalize(spot_light.direction), -(direction_to_light));
+        float cone_fade = clamp(((spot_angle_cosine - spot_light.outer_cos) / max((spot_light.inner_cos - spot_light.outer_cos), 0.0001)), 0.0, 1.0);
+        float range_fade = 1.0;
+        if ((spot_light.range > 0.0)) {
+            range_fade = clamp((1.0 - (distance_to_light / spot_light.range)), 0.0, 1.0);
         }
-        color += jai_blinn_phong_light(surface, view, direction, (light.color * (((light.intensity * cone) * fade) * fade)), specular_strength);
+        lit_color += jai_blinn_phong_light(surface, direction_to_camera, direction_to_light, (spot_light.color * (((spot_light.intensity * cone_fade) * range_fade) * range_fade)), specular_strength);
     }
     if ((((lights.directional_count == 0) && (lights.point_count == 0)) && (lights.spot_count == 0))) {
-        color += jai_blinn_phong_light(surface, view, normalize(fallback_light_direction), vec3(1.0, 1.0, 1.0), specular_strength);
+        lit_color += jai_blinn_phong_light(surface, direction_to_camera, normalize(fallback_light_direction), vec3(1.0, 1.0, 1.0), specular_strength);
     }
-    gpu_rendering_pipeline_stage_attachment_color = vec4(clamp(color.x, 0.0, 1.0), clamp(color.y, 0.0, 1.0), clamp(color.z, 0.0, 1.0), surface.alpha);
+    gpu_rendering_pipeline_stage_attachment_color = vec4(clamp(lit_color.x, 0.0, 1.0), clamp(lit_color.y, 0.0, 1.0), clamp(lit_color.z, 0.0, 1.0), surface.alpha);
 }
 
 END_Blinn_Phong_Fragment_Source

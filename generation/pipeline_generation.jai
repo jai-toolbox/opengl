@@ -60,6 +60,7 @@ generate_rendering_pipeline :: (
     valid, renderer_error := shader_renderer_metadata_valid(shader);
     if !valid return .{error = renderer_error};
     program := shader_program_from_typed_metadata(shader, options.renderer);
+    VGR.set_shader_program_source_procedures(*program, gpu_rendering_pipeline_stages, target_directory);
     stem := to_lower_copy(options.generated_file_name_prefix);
     
     result: Generated_Rendering_Pipeline;

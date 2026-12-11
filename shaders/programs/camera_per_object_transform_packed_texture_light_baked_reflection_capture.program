@@ -1,4 +1,14 @@
 Shader_Program_Metadata.{
     vertex_shader_path = "modules/tbx/opengl/shaders/out/camera_per_object_transform_packed_texture_light_baked.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/camera_per_object_transform_packed_texture_light_baked_reflection_capture.frag"
+    fragment_shader_path = "modules/tbx/opengl/shaders/out/camera_per_object_transform_packed_texture_light_baked_reflection_capture.frag",
+    jai_bindings = .{
+        uniforms = .[
+            .{type_name = "mat4", shader_name = "camera_to_clip", value_expression = "camera_to_clip"},
+            .{type_name = "mat4", shader_name = "world_to_camera", value_expression = "world_to_camera"},
+            .{type_name = "sampler2DArray", shader_name = "packed_textures", value_expression = "packed_textures"},
+            .{type_name = "sampler1D", shader_name = "packed_texture_bounding_boxes", value_expression = "packed_texture_bounding_boxes"},
+            .{type_name = "float", shader_name = "packed_texture_max_mip_level", value_expression = "packed_texture_max_mip_level"},
+            .{type_name = "sampler2DArray", shader_name = "lightmap_textures", value_expression = "lightmap_textures"},
+        ],
+    },
 }

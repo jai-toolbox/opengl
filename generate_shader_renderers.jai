@@ -7,9 +7,9 @@
 #import "Hash_Table";
 
 #import,file "generation/first_fit_virtual_allocator.jai";
-#load "better_api.jai";
+using #import "tbx/opengl/wrapper";
 
-create_shader_program :: (vertex_source: string, fragment_source: string) -> program_handle: GLuint, success: bool {
+create_shader_program :: (vertex_source: string, fragment_source: string) -> program_handle: GL_Shader_Program_Handle, success: bool {
     return 0, false;
 }
 

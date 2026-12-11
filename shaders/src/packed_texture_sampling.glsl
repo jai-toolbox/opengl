@@ -1,3 +1,4 @@
+#include "../../../virtual_gpu_rendering/glsl/better_api.glsl"
 // Resource contract:
 // packed_textures is an OpenGL 3.3 bindless-texture workaround. It is a texture
 // array whose layers are power-of-two container textures. Each container layer
@@ -8,7 +9,7 @@
 // attributes carry integer indices that select a packed container layer and a
 // bounding-box entry. This lets many objects draw together without one draw call
 // per texture bind.
-uniform sampler2DArray packed_textures;
+uniform TextureUnitSampler2DArray packed_textures;
 
 // the next lines are really bad and cause stuff to break 
 // because running out of uniform space, instead 
@@ -19,7 +20,7 @@ uniform sampler2DArray packed_textures;
 // Each entry describes the sub-rectangle for one packed source texture inside a
 // container layer of packed_textures. Vertex attributes choose which entry to
 // use for each object/material channel.
-uniform sampler1D packed_texture_bounding_boxes;
+uniform TextureUnitSampler1D packed_texture_bounding_boxes;
 //
 // note that before we used to do this, but it caused an array about using up too many constant registers
 // which come from using too many uniforms, so we no longer do the below, but instead the above.
@@ -68,7 +69,7 @@ vec2 wrap_texture_coordinate(vec2 tc, vec4 bbox) {
  * @return vec4 The sampled color from the texture.
  */
 vec4 sample_packed_texture(
-    sampler2DArray texture_array,
+    TextureUnitSampler2DArray texture_array,
     vec2 tex_coord,
     int texture_index,
     int bounding_box_index

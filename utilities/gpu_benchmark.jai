@@ -21,7 +21,7 @@ gl_benchmark_percentile :: (values: [] float64, fraction: float64) -> float64 {
 
 gl_benchmark_draw :: (draw: GL_Benchmark_Draw, user_data: *void, samples: s32 = 24, warmup: s32 = 8) -> GL_Benchmark_Result {
     assert(samples >= 4 && samples <= 240 && warmup >= 1 && warmup <= 64);
-    queries: [..] GLuint;
+    queries: [..] GL_Query_Handle;
     array_resize(*queries,samples+2);
     gl_create_queries(queries);
     defer { gl_delete_queries(queries); array_free(queries); }

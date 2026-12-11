@@ -1,6 +1,7 @@
+#include "../../../virtual_gpu_rendering/glsl/better_api.glsl"
 #include "packed_texture_sampling.glsl"
 
-uniform sampler2DArray lightmap_textures;
+uniform TextureUnitSampler2DArray lightmap_textures;
 uniform float packed_texture_max_mip_level;
 
 in vec3 world_position;

@@ -1,6 +1,7 @@
 #version 330 core
+#include "../../../virtual_gpu_rendering/glsl/better_api.glsl"
 
-uniform samplerCube source_cubemap;
+uniform TextureUnitSamplerCube source_cubemap;
 uniform int cube_face;
 uniform float roughness;
 uniform float mip_size;
@@ -9,7 +10,7 @@ uniform float source_resolution;
 out vec4 fragment_color;
 
 const float PI = 3.14159265358979323846;
-const uint SAMPLE_COUNT = 64u;
+uniform int sample_count = 64;
 
 // Convert one destination cubemap texel into the world direction represented
 // by that texel. This orientation matches the six capture cameras.
@@ -37,7 +38,7 @@ float radical_inverse_vdc(uint bits) {
 
 vec2 hammersley(uint index) {
     return vec2(
-        float(index) / float(SAMPLE_COUNT),
+        float(index) / float(sample_count),
         radical_inverse_vdc(index)
     );
 }
@@ -96,7 +97,7 @@ void main() {
     float alpha = roughness * roughness;
     float alpha_squared = alpha * alpha;
 
-    for (uint sample_index = 0u; sample_index < SAMPLE_COUNT; ++sample_index) {
+    for (uint sample_index = 0u; sample_index < uint(sample_count); ++sample_index) {
         vec3 halfway = importance_sample_ggx(
             hammersley(sample_index),
             normal,
@@ -116,7 +117,7 @@ void main() {
             0.000001
         );
         float sample_solid_angle = 1.0
-            / (float(SAMPLE_COUNT) * probability);
+            / (float(sample_count) * probability);
         float source_mip = max(
             0.0,
             0.5 * log2(sample_solid_angle / texel_solid_angle)

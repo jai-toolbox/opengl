@@ -2,7 +2,37 @@
 #extension GL_ARB_texture_cube_map_array : require
 
 // Begin include: light_baked_surface.glsl
+// Begin include: ../../../virtual_gpu_rendering/glsl/better_api.glsl
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+// End include: ../../../virtual_gpu_rendering/glsl/better_api.glsl
 // Begin include: packed_texture_sampling.glsl
+// Begin include: ../../../virtual_gpu_rendering/glsl/better_api.glsl
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+// End include: ../../../virtual_gpu_rendering/glsl/better_api.glsl
 // Resource contract:
 // packed_textures is an OpenGL 3.3 bindless-texture workaround. It is a texture
 // array whose layers are power-of-two container textures. Each container layer
@@ -13,7 +43,7 @@
 // attributes carry integer indices that select a packed container layer and a
 // bounding-box entry. This lets many objects draw together without one draw call
 // per texture bind.
-uniform sampler2DArray packed_textures;
+uniform TextureUnitSampler2DArray packed_textures;
 
 // the next lines are really bad and cause stuff to break 
 // because running out of uniform space, instead 
@@ -24,7 +54,7 @@ uniform sampler2DArray packed_textures;
 // Each entry describes the sub-rectangle for one packed source texture inside a
 // container layer of packed_textures. Vertex attributes choose which entry to
 // use for each object/material channel.
-uniform sampler1D packed_texture_bounding_boxes;
+uniform TextureUnitSampler1D packed_texture_bounding_boxes;
 //
 // note that before we used to do this, but it caused an array about using up too many constant registers
 // which come from using too many uniforms, so we no longer do the below, but instead the above.
@@ -73,7 +103,7 @@ vec2 wrap_texture_coordinate(vec2 tc, vec4 bbox) {
  * @return vec4 The sampled color from the texture.
  */
 vec4 sample_packed_texture(
-    sampler2DArray texture_array,
+    TextureUnitSampler2DArray texture_array,
     vec2 tex_coord,
     int texture_index,
     int bounding_box_index
@@ -83,7 +113,7 @@ vec4 sample_packed_texture(
 }
 // End include: packed_texture_sampling.glsl
 
-uniform sampler2DArray lightmap_textures;
+uniform TextureUnitSampler2DArray lightmap_textures;
 uniform float packed_texture_max_mip_level;
 
 in vec3 world_position;
@@ -301,7 +331,7 @@ struct ReflectionProbe {
 uniform PointLight dynamic_point_lights[MAX_DYNAMIC_POINT_LIGHTS];
 uniform int dynamic_point_light_count;
 
-uniform samplerCubeArray reflection_probe_cubemaps;
+uniform TextureUnitSamplerCubeArray reflection_probe_cubemaps;
 uniform ReflectionProbe reflection_probes[MAX_REFLECTION_PROBES];
 uniform int reflection_probe_count;
 uniform float reflection_probe_max_mip;

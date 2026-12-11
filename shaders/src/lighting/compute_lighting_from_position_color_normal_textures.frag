@@ -1,12 +1,13 @@
 #version 330 core
+#include "../../../../virtual_gpu_rendering/glsl/better_api.glsl"
 
 out vec4 frag_color;
   
 in vec2 texture_coordinate;
 
-uniform sampler2D position_texture;
-uniform sampler2D normal_texture;
-uniform sampler2D color_texture;
+uniform TextureUnitSampler2D position_texture;
+uniform TextureUnitSampler2D normal_texture;
+uniform TextureUnitSampler2D color_texture;
 
 struct Light {
     vec3 position;

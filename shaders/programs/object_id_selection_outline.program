@@ -1,5 +1,21 @@
 Shader_Program_Metadata.{
-    per_object_transforms = true,
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/fullscreen_quad.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/object_id_selection_outline.frag"
+    name = "Object_Id_Selection_Outline",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/object_id_selection_outline.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/object_id_selection_outline.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/fullscreen", name = "fullscreen_quad_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/selection_outline", name = "selection_outline_fragment_shader"},
+    embed_shader_sources = true,
+    vertex_shader_supplies_geometry = true,
+    vertex_count = 6,
+    jai_bindings = .{
+        uniforms = .[
+            .{type_name = "TextureUnitSampler2D", shader_name = "selected_depth_texture", value_expression = "uniforms.selected_depth_texture"},
+            .{type_name = "TextureUnitSampler2D", shader_name = "scene_depth_texture", value_expression = "uniforms.scene_depth_texture"},
+            .{type_name = "vec4", shader_name = "rgba_color", value_expression = "uniforms.rgba_color"},
+            .{type_name = "float", shader_name = "occluded_alpha", value_expression = "uniforms.occluded_alpha"},
+            .{type_name = "float", shader_name = "depth_epsilon", value_expression = "uniforms.depth_epsilon"},
+            .{type_name = "uint", shader_name = "thickness_px", value_expression = "uniforms.thickness_px"},
+            .{type_name = "vec2", shader_name = "viewport_origin", value_expression = "uniforms.viewport_origin"},
+        ],
+    },
 }

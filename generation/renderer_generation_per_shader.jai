@@ -1,3 +1,4 @@
+#load "glsl_uniform_declarations.jai";
 #import "String";
 #import "File";
 #import "File_Utilities";
@@ -17,6 +18,7 @@ BONE_INFLUENCES_PER_VERTEX :: 4;
 Shader_Metadata :: struct { // call this Shader_Metadata?
 
     name : string;
+    uniform_blocks: [] VGR.Shader_Programs.Shader_Program_Uniform_Block;
 
     attribute_configs : [..] GL_Vertex_Attribute_Configuration;
     uniform_configs   : [..] GL_Vertex_Uniform_Configuration;
@@ -53,9 +55,12 @@ Shader_Metadata :: struct { // call this Shader_Metadata?
     // No attribute/index buffers or object queue; emit a non-indexed vertex_count draw.
     vertex_shader_supplies_geometry : bool;
     vertex_count : u32;
+    original_procedures: string;
     native_vertex_type_name : string;
     vertex_source_expression, fragment_source_expression: string;
-    uniform_groups: [..] GL_Uniform_Group;
+    uniform_arrays: [..] Shader_Program_Uniform_Array;
+    location_caches: [..] Uniform_Array_Cache;
+    grouped_locations: Uniform_Location_Field;
 
 }
 
@@ -74,6 +79,10 @@ gl_primitive_mode_from_string :: (value: string) -> GLenum {
     if trimmed == "GL_POINTS" return GL_POINTS;
     if trimmed == "GL_TRIANGLE_STRIP" return GL_TRIANGLE_STRIP;
     if trimmed == "GL_TRIANGLE_FAN" return GL_TRIANGLE_FAN;
+    if trimmed == "GL_LINES_ADJACENCY" return GL_LINES_ADJACENCY;
+    if trimmed == "GL_LINE_STRIP_ADJACENCY" return GL_LINE_STRIP_ADJACENCY;
+    if trimmed == "GL_TRIANGLES_ADJACENCY" return GL_TRIANGLES_ADJACENCY;
+    if trimmed == "GL_TRIANGLE_STRIP_ADJACENCY" return GL_TRIANGLE_STRIP_ADJACENCY;
     if trimmed == "GL_PATCHES" return GL_PATCHES;
 
     log("Unknown shader program primitive_mode '%'; using GL_TRIANGLES.", trimmed);
@@ -229,21 +238,23 @@ glsl_collect_declarations :: (source: string, qualifier: string) -> [..] GLSL_Sh
 }
 
 glsl_type_to_jai_type :: (type_name: string) -> Type {
-    if type_name == "float" return float32;
-    if type_name == "int" return s32;
-    if type_name == "uint" return u32;
-    if type_name == "bool" return bool;
-    if type_name == "sampler1D" return s32;
-    if type_name == "sampler2D" return s32;
-    if type_name == "sampler3D" return s32;
-    if type_name == "sampler2DArray" return s32;
-    if type_name == "usampler2D" return s32;
-    if type_name == "samplerCube" return s32;
-    if type_name == "samplerCubeArray" return s32;
-    if type_name == "vec2" return Vector2;
-    if type_name == "vec3" return Vector3;
-    if type_name == "vec4" return Vector4;
-    if type_name == "ivec2" return [2] s32;
+    native_type := VGR.glsl_native_sampler_type_name(type_name);
+    if native_type == "float" return float32;
+    if native_type == "int" return s32;
+    if native_type == "uint" return u32;
+    if native_type == "bool" return bool;
+    if native_type == "sampler1D" return s32;
+    if native_type == "sampler2D" return s32;
+    if native_type == "samplerBuffer" return s32;
+    if native_type == "sampler3D" return s32;
+    if native_type == "sampler2DArray" return s32;
+    if native_type == "usampler2D" return s32;
+    if native_type == "samplerCube" return s32;
+    if native_type == "samplerCubeArray" return s32;
+    if native_type == "vec2" return Vector2;
+    if native_type == "vec3" return Vector3;
+    if native_type == "vec4" return Vector4;
+    if native_type == "ivec2" return [2] s32;
 
     /*
     big warning: This is deliberately incorrect as a general GLSL mapping.
@@ -253,11 +264,11 @@ glsl_type_to_jai_type :: (type_name: string) -> Type {
     uses ivec4/uvec4 for anything else must replace this with a real fixed
     vector/array type mapping.
     */
-    if type_name == "ivec4" return [BONE_INFLUENCES_PER_VERTEX] u32;
-    if type_name == "uvec4" return [BONE_INFLUENCES_PER_VERTEX] u32;
+    if native_type == "ivec4" return [BONE_INFLUENCES_PER_VERTEX] u32;
+    if native_type == "uvec4" return [BONE_INFLUENCES_PER_VERTEX] u32;
 
-    if type_name == "mat3" return Matrix3;
-    if type_name == "mat4" return Matrix4;
+    if native_type == "mat3" return Matrix3;
+    if native_type == "mat4" return Matrix4;
 
     return void;
 }
@@ -292,51 +303,6 @@ legacy_shader_program_path :: (program: Shader_Program_Metadata) -> bool {
         || starts_with(program.fragment_shader_path, "src/tbx/opengl/shaders/out/");
 }
 
-legacy_shader_uniform_is_allowed :: (name: string) -> bool {
-    if name == "world_to_camera" return true;
-    if name == "camera_to_clip" return true;
-    if name == "transform" return true;
-    if name == "rgb_color" return true;
-    if name == "rgba_color" return true;
-    if name == "grid_size" return true;
-    if name == "grid_plane" return true;
-    if name == "grid_clip_depth_offset" return true;
-    if name == "grid_at_far_depth" return true;
-    if name == "grid_pass_alpha" return true;
-    if name == "point_size" return true;
-    if name == "border_thickness" return true;
-    if name == "aspect_ratio" return true;
-    if name == "packed_textures" return true;
-    if name == "packed_texture_bounding_boxes" return true;
-    if name == "lightmap_textures" return true;
-    if name == "reflection_probe_count" return true;
-    if name == "reflection_probe_max_mip" return true;
-    if name == "reflection_probe_cubemaps" return true;
-    if starts_with(name, "reflection_probe_cubemap_") return true;
-    if name == "exposure" return true;
-    if name == "output_hdr" return true;
-    if name == "selected_depth_texture" return true;
-    if name == "scene_depth_texture" return true;
-    if name == "occluded_alpha" return true;
-    if name == "depth_epsilon" return true;
-    if name == "thickness_px" return true;
-    if name == "viewport_origin" return true;
-    if name == "position_texture" return true;
-    if name == "color_texture" return true;
-    if name == "normal_texture" return true;
-    if name == "texture_sampler" return true;
-    if name == "camera_position" return true;
-    if name == "num_active_lights" return true;
-    if name == "default_base_color" return true;
-    if name == "default_metallic" return true;
-    if name == "default_roughness" return true;
-    if name == "default_ambient_occlusion" return true;
-    if name == "reflection_cubemap" return true;
-    if name == "use_reflection_cubemap" return true;
-    if name == "reflection_strength" return true;
-
-    return false;
-}
 
 glsl_strip_passthrough_prefix :: (name: string) -> string {
     prefix := "passthrough_";
@@ -417,11 +383,25 @@ glsl_variable_to_vertex_attribute_configuration :: (variable: GLSL_Shader_Variab
 }
 
 glsl_variable_to_uniform_configuration :: (variable: GLSL_Shader_Variable) -> GL_Vertex_Uniform_Configuration {
-    return .{
+    result := GL_Vertex_Uniform_Configuration.{
         type_in_jai = glsl_type_to_jai_type(variable.type_name),
-        glsl_type_name = variable.type_name,
+        glsl_type_name = VGR.glsl_native_sampler_type_name(variable.type_name),
         var_name_in_shader = variable.name,
     };
+    result.is_sampler=uniform_has_sampler_type(result);
+    if result.is_sampler {
+        if result.glsl_type_name=={
+            case "sampler1D"; result.texture_binding_target=.TEXTURE_1D;
+            case "sampler2D"; result.texture_binding_target=.TEXTURE_2D;
+            case "usampler2D"; result.texture_binding_target=.TEXTURE_2D;
+            case "sampler3D"; result.texture_binding_target=.TEXTURE_3D;
+            case "sampler2DArray"; result.texture_binding_target=.TEXTURE_2D_ARRAY;
+            case "samplerCube"; result.texture_binding_target=.TEXTURE_CUBE_MAP;
+            case "samplerCubeArray"; result.texture_binding_target=.TEXTURE_CUBE_MAP_ARRAY;
+            case "samplerBuffer"; result.texture_binding_target=.TEXTURE_BUFFER;
+        }
+    }
+    return result;
 }
 
 shader_program_add_attribute_config_if_missing :: (attributes: *[..] GL_Vertex_Attribute_Configuration, attribute: GL_Vertex_Attribute_Configuration) {
@@ -581,16 +561,11 @@ legacy_add_pbr_extra_attributes :: (program: Shader_Program_Metadata, attributes
     shader_program_add_attribute_config_if_missing(attributes, glsl_variable_to_vertex_attribute_configuration(.{type_name = "vec4", name = "passthrough_volume_parameters"}));
 }
 
-legacy_shader_program_skips_uniform :: (program: Shader_Program_Metadata, name: string) -> bool {
-    if program.name == "Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass" && name == "camera_position" return true;
-    return false;
-}
 
 shader_source_uses_local_to_world_matrices :: (source: string) -> bool {
-    has_block := find_index_from_left(source, "uniform LtwMatrices") >= 0;
     has_matrix_array := find_index_from_left(source, "local_to_world_matrices") >= 0;
     has_index_attribute := find_index_from_left(source, "local_to_world_index") >= 0;
-    return has_block && has_matrix_array && has_index_attribute;
+    return has_matrix_array && has_index_attribute;
 }
 
 shader_program_path_to_file_stem :: (path: string) -> string {
@@ -707,6 +682,22 @@ read_shader_program_metadata_file :: (program_path: string) -> (program: Shader_
     }
     result.fragment_shader_path = value;
 
+    for field, i: string.["original_vertex_shader", "original_fragment_shader"] {
+        node := shader_program_field(root, field);
+        if node == null continue;
+        source_path, has_path := shader_program_metadata_field_value(node, "path");
+        module_name, has_module := shader_program_metadata_field_value(node, "module_name");
+        symbol, has_name := shader_program_metadata_field_value(node, "name");
+        if (has_path == has_module) || (!source_path.count && !module_name.count) || !has_name || !VGR.pipeline_generation_identifier_valid(symbol) {
+            log_error("Invalid source procedure in %.%", program_path, field);
+            return .{}, false;
+        }
+        if i == 0 result.original_vertex_shader = .{source_path, symbol, module_name};
+        else result.original_fragment_shader = .{source_path, symbol, module_name};
+    }
+
+
+
     value, found = shader_program_metadata_field_value(root, "per_object_transforms");
     if found {
         parsed, parse_ok := shader_program_parse_bool(value);
@@ -789,6 +780,16 @@ read_shader_program_metadata_file :: (program_path: string) -> (program: Shader_
         result.embed_shader_sources, ok = shader_program_parse_bool(value);
         if !ok return .{}, false;
     }
+    blocks, blocks_ok := shader_program_binding_array(root, "uniform_blocks");
+    if !blocks_ok return .{}, false;
+    for entry: blocks {
+        block: VGR.Shader_Programs.Shader_Program_Uniform_Block;
+        block.name = shader_program_metadata_field_value(entry, "name");
+        block.binding_point, ok = shader_program_parse_u32(shader_program_metadata_field_value(entry, "binding_point"));
+        if !ok || !VGR.pipeline_generation_identifier_valid(block.name) return .{}, false;
+        for previous: result.uniform_blocks if previous.name == block.name return .{}, false;
+        array_add(*result.uniform_blocks, block);
+    }
     result.jai_bindings, ok = read_shader_program_jai_bindings(root);
     if !ok {
         log_error("Invalid Jai bindings in shader program %.", program_path);
@@ -856,19 +857,17 @@ generate_shader_renderer_from_program :: (program_path: string, program: Shader_
         sort_legacy_attribute_configs(program, *attributes);
     }
 
-    vertex_uniforms := glsl_collect_declarations(vertex_source, "uniform");
+    vertex_uniforms, vertex_uniforms_ok, vertex_uniforms_error := glsl_collect_uniform_leaves(vertex_source);
+    if !vertex_uniforms_ok return .{error=vertex_uniforms_error};
     for vertex_uniforms {
-        if legacy_shader_program_path(program) && !legacy_shader_uniform_is_allowed(it.name) continue;
-        if legacy_shader_program_path(program) && legacy_shader_program_skips_uniform(program, it.name) continue;
 
         config := glsl_variable_to_uniform_configuration(it);
         shader_program_add_uniform_config_if_missing(*uniforms, config);
     }
 
-    fragment_uniforms := glsl_collect_declarations(fragment_source, "uniform");
+    fragment_uniforms, fragment_uniforms_ok, fragment_uniforms_error := glsl_collect_uniform_leaves(fragment_source);
+    if !fragment_uniforms_ok return .{error=fragment_uniforms_error};
     for fragment_uniforms {
-        if legacy_shader_program_path(program) && !legacy_shader_uniform_is_allowed(it.name) continue;
-        if legacy_shader_program_path(program) && legacy_shader_program_skips_uniform(program, it.name) continue;
 
         config := glsl_variable_to_uniform_configuration(it);
         shader_program_add_uniform_config_if_missing(*uniforms, config);
@@ -877,6 +876,7 @@ generate_shader_renderer_from_program :: (program_path: string, program: Shader_
 
     shader := Shader_Metadata.{
         name = program.name,
+        uniform_blocks = program.uniform_blocks,
         attribute_configs = attributes,
         uniform_configs = uniforms,
         per_object_transforms = per_object_transforms,
@@ -897,6 +897,7 @@ generate_shader_renderer_from_program :: (program_path: string, program: Shader_
         return .{error = tprint("Invalid shader program %: %", program_path, error)};
     }
 
+    shader.original_procedures = shader_program_procedure_links(program);
     source := shader_program_renderer_source(shader, program_path, program, vertex_source, fragment_source);
     output_path := shader_program_resolve_path(program_path, program, program.renderer_path);
     if program.renderer_path.count == 0 output_path = tprint("%../renderers/%_renderer.jai", #filepath, to_lower_copy(program.name));
@@ -959,37 +960,39 @@ generate_shader_renderer_code :: (shader: Shader_Metadata) -> string {
     print_to_builder(*builder, "// auto-generated renderer for shader: %\n", shader.name);
     print_to_builder(*builder, "// do not edit manually.\n\n");
 
+    append(*builder, shader.original_procedures);
+    append(*builder, generate_code_for_uniform_locations_struct(shader));
     attribute_configs := shader_attribute_configurations(shader);
     has_attributes := attribute_configs.count > 0;
 
-    append(*builder, generate_uniform_group_declarations(shader));
-
-    if has_attributes {
-        append(*builder, generate_renderable_struct_for_given_shader(shader));
-        append(*builder, generate_code_for_constructing_renderable_from_generic_geometry_type(shader));
-        append(*builder, generate_code_for_deinit_renderable(shader));
-        append(*builder, generate_code_for_unbuffer_renderable(shader));
-        append(*builder, generate_code_for_queue_render_from_renderable(shader));
-        append(*builder, generate_code_for_object_index_operations(shader));
-        append(*builder, generate_native_vertex_buffer_object(shader));
-        if shader.per_object_transforms append(*builder, generate_code_for_set_local_to_world_matrix(shader));
-    }
 
     append(*builder, generate_renderer_struct_for_given_shader(shader));
-    append(*builder, generate_code_for_uniform_setter_procedures(shader));
     append(*builder, generate_code_for_init(shader));
     append(*builder, generate_code_for_deinit_renderer(shader));
+    append(*builder, generate_code_for_uniform_binding_initializer(shader));
+    append(*builder, generate_code_for_renderer_uniform_setter(shader));
+    append(*builder, generate_code_for_renderer_texture_binding(shader));
 
     if shader.vertex_shader_supplies_geometry {
         append(*builder, generate_render(shader));
     } else if has_attributes {
         append(*builder, generate_init_buffers_no_data(shader));
-        append(*builder, generate_init_immediate_buffers(shader));       
-        append(*builder, generate_code_for_buffer_object_from_renderable(shader));
+        append(*builder, generate_init_immediate_buffers(shader));
         append(*builder, generate_buffer_object(shader));
         append(*builder, generate_rebuffer_object(shader));
+        append(*builder, generate_code_for_object_index_operations(shader));
+        append(*builder, generate_native_vertex_buffer_object(shader));
+        if shader.per_object_transforms append(*builder, generate_code_for_set_local_to_world_matrix(shader));
         append(*builder, generate_render(shader));
-        append(*builder, generate_immediate_render(shader));            
+        append(*builder, generate_immediate_render(shader));
+    }
+    if has_attributes {
+        append(*builder, generate_renderable_struct_for_given_shader(shader));
+        append(*builder, generate_code_for_constructing_renderable_from_generic_geometry_type(shader));
+        append(*builder, generate_code_for_deinit_renderable(shader));
+        append(*builder, generate_code_for_buffer_object_from_renderable(shader));
+        append(*builder, generate_code_for_unbuffer_renderable(shader));
+        append(*builder, generate_code_for_queue_render_from_renderable(shader));
     }
 
     return normalize_generated_jai_source(builder_to_string(*builder));
@@ -1019,7 +1022,7 @@ jai_struct_attributes_for_gl_vertex_attribute_handles :: (attributes: [] GL_Vert
     init_string_builder(*builder); 
 
     for attributes {
-        print_to_builder(*builder, "    %_buffer_gl_handle: GLuint;\n", it.plural_name);
+        print_to_builder(*builder, "    %_buffer_gl_handle: GL_Buffer_Handle;\n", it.plural_name);
     }
 
     return builder_to_string(*builder);
@@ -1030,25 +1033,46 @@ generate_code_for_per_object_transform_attributes :: (s : Shader_Metadata) -> st
 
     return #string END 
 
-    using #as ltw_pool : Local_To_World_Matrix_Pool;
+    local_to_world_matrix_indices: Index_Pool(1024);
 
-    local_to_world_index_buffer_gl_handle : GLuint;
+    local_to_world_index_buffer_gl_handle : GL_Buffer_Handle;
 
     END;
 }
 
-generate_code_for_cached_uniform_location_attributes :: (shader: Shader_Metadata) -> string {
+uniform_has_sampler_type :: (uniform: GL_Vertex_Uniform_Configuration) -> bool {
+    return starts_with(uniform.glsl_type_name, "sampler") || starts_with(uniform.glsl_type_name, "isampler") || starts_with(uniform.glsl_type_name, "usampler");
+}
+
+uniform_payload_type_name :: (type: Type) -> string {
+    if type == float32 return "float32";
+    if type == s32 return "s32";
+    if type == u32 return "u32";
+    return tprint("%", type);
+}
+
+uniform_location_type_name :: (uniform: GL_Vertex_Uniform_Configuration) -> string {
+    if uniform_has_sampler_type(uniform) return "Cached_Uniform(GL_Texture_Unit)";
+    payload:=uniform_payload_type_name(uniform.type_in_jai);
+    return tprint("Cached_Uniform(%)",payload);
+}
+
+generate_code_for_uniform_locations_struct :: (shader: Shader_Metadata) -> string {
     push_allocator(temp);
+    fields, ok, error := uniform_location_fields(shader);
+    assert(ok, "%", error);
     builder: String_Builder;
     init_string_builder(*builder);
-
-    uniforms := shader_uniform_configurations(shader);
-    for uniforms {
-        print_to_builder(*builder, "    %_uniform_location : GLint = -1;\n", 
-            generated_uniform_identifier(it));
-    }
-
+    append(*builder, "#scope_file\nUniform_Bindings :: struct {\n");
+    for field: fields.members emit_uniform_cache_field(*builder, field, 1);
+    append(*builder, "}\n#scope_export\n\n");
     return builder_to_string(*builder);
+}
+
+generate_code_for_cached_uniform_location_attributes :: (shader: Shader_Metadata) -> string {
+    count := number_of_filtered_texture_uniforms(shader);
+    samplers := ifx count then tprint("    filter_samplers: [%] GL_Sampler_Handle;\n", count) else "";
+    return tprint("%    uniform_bindings: Uniform_Bindings;\n", samplers);
 }
 
 generate_code_for_immediate_mode_attributes :: (s : Shader_Metadata) -> string {
@@ -1059,15 +1083,15 @@ generate_code_for_immediate_mode_attributes :: (s : Shader_Metadata) -> string {
     init_string_builder(*builder);
 
     print_to_builder(*builder, "\n    // immediate-mode buffers\n");
-    print_to_builder(*builder, "    immediate_vertex_attribute_array_gl_handle: GLuint;\n");
-    print_to_builder(*builder, "    immediate_index_buffer_gl_handle: GLuint;\n");
+    print_to_builder(*builder, "    immediate_vertex_attribute_array_gl_handle: GL_Vertex_Array_Handle;\n");
+    print_to_builder(*builder, "    immediate_index_buffer_gl_handle: GL_Buffer_Handle;\n");
     if s.per_object_transforms {
-        print_to_builder(*builder, "    immediate_local_to_world_index_buffer_gl_handle : GLuint;\n");
+        print_to_builder(*builder, "    immediate_local_to_world_index_buffer_gl_handle : GL_Buffer_Handle;\n");
     }
 
     attributes := shader_attribute_configurations(s);
     for attributes {
-        print_to_builder(*builder, "    immediate_%_buffer_gl_handle: GLuint;\n", it.plural_name);
+        print_to_builder(*builder, "    immediate_%_buffer_gl_handle: GL_Buffer_Handle;\n", it.plural_name);
     }
 
     return builder_to_string(*builder);
@@ -1093,6 +1117,11 @@ generate_renderer_struct_for_given_shader :: (s : Shader_Metadata) -> string {
          generate_code_for_immediate_mode_attributes(s), s.num_elements_in_each_buffer);
 }
 
+shader_has_surface_shading :: (shader: Shader_Metadata) -> bool {
+    return shader.name == "Camera_Per_Object_Transform_Pbr_Packed_Texture" ||
+        shader.name == "Camera_Per_Object_Transform_Pbr_Packed_Texture_Skeletal_Animation";
+}
+
 generate_renderable_struct_attributes :: (shader : Shader_Metadata) -> string {
     push_allocator(temp); 
 
@@ -1102,6 +1131,7 @@ generate_renderable_struct_attributes :: (shader : Shader_Metadata) -> string {
     if shader.per_object_transforms print_to_builder(*builder, "    local_to_world_index : u32;\n\n");
 
     attributes := shader_attribute_configurations(shader);
+    if shader_has_surface_shading(shader) append(*builder, "    shading: Surface_Shading;\n");
     for attributes {
         print_to_builder(*builder, "    %: [..] %;\n", it.argument_name_in_buffer_object, it.type_in_jai);
     }
@@ -1132,6 +1162,7 @@ generate_code_for_constructing_renderable_from_generic_geometry_type :: (shader:
     init_string_builder(*geometry_fields);
     print_to_builder(*geometry_fields, "    indices : [..] u32;\n");
     attributes := shader_attribute_configurations(shader);
+    if shader_has_surface_shading(shader) append(*geometry_fields, "    shading: Surface_Shading;\n");
     for attributes {
         print_to_builder(*geometry_fields, "    %: [..] %;\n", it.argument_name_in_buffer_object, it.type_in_jai);
     }
@@ -1139,6 +1170,7 @@ generate_code_for_constructing_renderable_from_generic_geometry_type :: (shader:
     copy_assignments: String_Builder;
     init_string_builder(*copy_assignments);
     print_to_builder(*copy_assignments, "    array_copy(*renderable.indices, geometry.indices);\n");
+    if shader_has_surface_shading(shader) append(*copy_assignments, "    renderable.shading = geometry.shading;\n");
     for attributes {
         print_to_builder(*copy_assignments, "    array_copy(*renderable.%, geometry.%);\n", it.argument_name_in_buffer_object, it.argument_name_in_buffer_object);
     }
@@ -1146,6 +1178,7 @@ generate_code_for_constructing_renderable_from_generic_geometry_type :: (shader:
     shallow_assignments: String_Builder;
     init_string_builder(*shallow_assignments);
     print_to_builder(*shallow_assignments, "    renderable.indices = geometry.indices;\n");
+    if shader_has_surface_shading(shader) append(*shallow_assignments, "    renderable.shading = geometry.shading;\n");
     for attributes {
         print_to_builder(*shallow_assignments, "    renderable.% = geometry.%;\n", it.argument_name_in_buffer_object, it.argument_name_in_buffer_object);
     }
@@ -1178,8 +1211,25 @@ generate_code_for_set_local_to_world_matrix :: (shader: Shader_Metadata) -> stri
 
     return tprint(#string END
 
+// Custom passes borrow this owner's authoritative cached values. Native upload
+// needs contiguous matrices; stage only this temporary upload, never a second store.
+upload_local_to_world_matrices_to_bound_shader_program :: (renderer: *%1) -> bool {
+    if gl_state.bound_shader_program == renderer.shader_program_gl_handle return flush_uniforms(renderer);
+    if !set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[0], Matrix4_Identity) return false;
+    count := renderer.local_to_world_matrix_indices.current_index;
+    matrices := NewArray(count, Matrix4,, allocator = temp);
+    for i: 0..count-1 matrices[i] = renderer.uniform_bindings.local_to_world_matrices[i].value;
+    return gl_upload_matrix_array_to_bound_shader_program("local_to_world_matrices", matrices);
+}
+
 set_local_to_world_matrix :: (renderer: *%1, renderable: %2, matrix: Matrix4) {
-    set_matrix(*renderer.ltw_pool, renderable.local_to_world_index, matrix);
+    index := renderable.local_to_world_index;
+    if index == 0 {
+        set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[0], Matrix4_Identity);
+        return;
+    }
+    if index_is_allocated(*renderer.local_to_world_matrix_indices, index)
+        set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[index], matrix);
 }
 
     END,
@@ -1202,7 +1252,7 @@ generate_code_for_deinit_renderable :: (shader: Shader_Metadata) -> string {
 
     per_object_transform_cleanup := "";
     if shader.per_object_transforms {
-        per_object_transform_cleanup = "    free_index(*renderer.ltw_pool, renderable.local_to_world_index);\n    renderable.local_to_world_index = 0;\n    renderable.object_index = 0;\n";
+        per_object_transform_cleanup = "    if free_index(*renderer.local_to_world_matrix_indices, renderable.local_to_world_index) set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[renderable.local_to_world_index], Matrix4_Identity);\n    renderable.local_to_world_index = 0;\n    renderable.object_index = 0;\n";
     }
 
     return tprint(#string END
@@ -1233,7 +1283,7 @@ generate_code_for_unbuffer_renderable :: (shader: Shader_Metadata) -> string {
     local_to_world_reset := "";
     if shader.per_object_transforms {
         local_to_world_reset = tprint(
-            "    free_index(*renderer.ltw_pool, renderable.local_to_world_index);\n    renderable.local_to_world_index = 0;\n"
+            "    if free_index(*renderer.local_to_world_matrix_indices, renderable.local_to_world_index) set_cached_uniform(renderer.shader_program_gl_handle, *renderer.uniform_bindings.local_to_world_matrices[renderable.local_to_world_index], Matrix4_Identity);\n    renderable.local_to_world_index = 0;\n"
         );
     }
 
@@ -1266,23 +1316,37 @@ queue_render :: (using renderer: *%1, renderable: %2) {
 generate_code_for_initting_matrices :: (s : Shader_Metadata) -> string {
     if !s.per_object_transforms return "";
     return #string END
-    init(*renderer.ltw_pool);
+    assert(init(*renderer.local_to_world_matrix_indices, reserved_count = 1));
     END;
 }
 
-generate_code_for_caching_uniform_locations :: (shader: Shader_Metadata) -> string {
-    push_allocator(temp);
-    builder: String_Builder;
-    init_string_builder(*builder);
-
-    uniforms := shader_uniform_configurations(shader);
-    for uniforms {
-        print_to_builder(*builder, 
-            "    %_uniform_location = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, \"%\");\n",
-            generated_uniform_identifier(it), it.var_name_in_shader);
+generate_code_for_caching_uniform_locations :: (shader:Shader_Metadata)->string {
+    builder:String_Builder;init_string_builder(*builder);
+    for uniform:shader.uniform_configs if uniform.is_sampler {
+        print_to_builder(*builder,"    initialize_sampler_units:=%.binding.reference.program==0;\n",uniform_location_field_path(shader,uniform));break;
     }
-
+    fields,ok,error:=uniform_location_fields(shader);assert(ok,"%",error);
+    for field:fields.members
+        emit_cached_uniform_visit(*builder,field,"uniform_bindings","", "",0,false);
+    emit_initial_sampler_units(*builder,shader);
     return builder_to_string(*builder);
+}
+
+generate_code_for_uniform_binding_initializer :: (shader:Shader_Metadata)->string {
+    builder:String_Builder;init_string_builder(*builder);
+    if shader.per_object_transforms append(*builder,"    if !set_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.local_to_world_matrices[0],Matrix4_Identity) return false;\n");
+    fields,ok,error:=uniform_location_fields(shader);assert(ok,"%",error);
+    for field:fields.members {
+        borrowed := shader.per_object_transforms && field.name == "local_to_world_matrices";
+        if borrowed append(*builder,"    if borrowed_local_to_world_matrices.count {\n        if !flush_borrowed_local_to_world_matrices(renderer.shader_program_gl_handle,*renderer.uniform_bindings.local_to_world_matrices,borrowed_local_to_world_matrices) return false;\n    } else {\n");
+        emit_cached_uniform_visit(*builder,field,"renderer.uniform_bindings","", "",ifx borrowed then 1 else 0,true);
+        if borrowed append(*builder,"    }\n");
+    }
+    borrowed_parameter := ifx shader.per_object_transforms then ", borrowed_local_to_world_matrices: []Cached_Uniform(Matrix4) = .[]" else "";
+    borrowed_comment := ifx shader.per_object_transforms then "// A borrowed matrix view uploads values without copying ownership.\n" else "";
+    return tprint("// Refresh destinations after linking; existing owned CPU values survive a rebind.\ncache_uniform_bindings :: (using renderer:*%1) {\n%2}\n\n// Draws flush automatically. Call explicitly before a manual draw or native readback.\n%5flush_uniforms :: (renderer:*%1%3)->bool {\n%4    return true;\n}\n\n",
+        get_renderer_struct_name(shader),generate_code_for_caching_uniform_locations(shader),
+        borrowed_parameter,builder_to_string(*builder),borrowed_comment);
 }
 
 generated_renderer_compile_time_shader_read_expression :: (shader_path: string) -> string {
@@ -1315,6 +1379,8 @@ generate_code_for_init :: (shader : Shader_Metadata) -> string {
 
     immediate_init_call := ifx shader.immediate_mode_support then "    init_immediate_buffers(renderer);\n" else "";
     init_buffers_call := ifx shader_attribute_configurations(shader).count > 0 then "    init_buffers_no_data(renderer);\n" else "";
+    initial_uniforms := "    cache_uniform_bindings(renderer);\n";
+    if shader.per_object_transforms initial_uniforms = tprint("%    for *matrix: renderer.uniform_bindings.local_to_world_matrices if !set_cached_uniform(renderer.shader_program_gl_handle, matrix, Matrix4_Identity) return false;\n", initial_uniforms);
 
     return tprint(#string END
 
@@ -1333,21 +1399,23 @@ init :: (using renderer : *%1) -> bool {
          renderer_shader_source_expression(shader, true),
          renderer_shader_source_expression(shader, false),
          generate_code_for_initting_matrices(shader),
-         generate_code_for_caching_uniform_locations(shader),
+         initial_uniforms,
          init_buffers_call,
          immediate_init_call); 
 }
 
 generate_code_for_deinit_renderer :: (shader: Shader_Metadata) -> string {
-    if shader.vertex_shader_supplies_geometry return tprint("deinit :: (renderer : *%) {\n    gl_delete_vertex_array(renderer.vertex_attribute_array_gl_handle);\n    gl_delete_shader_program(renderer.shader_program_gl_handle);\n    renderer.* = .{};\n}\n", get_renderer_struct_name(shader));
+    if shader.vertex_shader_supplies_geometry return tprint("deinit :: (renderer : *%) {\n%    gl_delete_vertex_array(renderer.vertex_attribute_array_gl_handle);\n    gl_delete_shader_program(renderer.shader_program_gl_handle);\n    renderer.* = .{};\n}\n", get_renderer_struct_name(shader), generate_filter_sampler_cleanup(shader));
     push_allocator(temp);
 
     builder: String_Builder;
     init_string_builder(*builder);
 
+    append(*builder, "    renderer.uniform_bindings=.{};\n");
+    append(*builder, generate_filter_sampler_cleanup(shader));
     // deinit the local-to-world matrix pool if applicable
     if shader.per_object_transforms {
-        print_to_builder(*builder, "    deinit(*ltw_pool);\n\n");
+        print_to_builder(*builder, "    deinit(*local_to_world_matrix_indices);\n\n");
     }
 
     // deinit the base per-shader renderer (shader program, VAO, index buffer, tables, allocator, etc.)
@@ -1547,8 +1615,14 @@ END;
 generate_code_for_early_local_to_world_allocation :: (shader: Shader_Metadata) -> string {
     if !shader.per_object_transforms return "";
     return #string END
-    ltw_index_we_used, ltw_success := alloc_index(*ltw_pool);
+    ltw_index_we_used, ltw_success := alloc_index(*local_to_world_matrix_indices);
     if !ltw_success {
+        log("ran out of local_to_world matrix slots");
+        unbuffer_object(*renderer.psr, index);
+        return 0, 0, false;
+    }
+    if !set_cached_uniform(shader_program_gl_handle, *uniform_bindings.local_to_world_matrices[ltw_index_we_used], Matrix4_Identity) {
+        free_index(*local_to_world_matrix_indices, ltw_index_we_used);
         unbuffer_object(*renderer.psr, index);
         return 0, 0, false;
     }
@@ -1633,7 +1707,7 @@ buffer_object :: (
 
 %5
 
-    gl_bind_vertex_array(0);
+    gl_unbind_vertex_array();
 
     %6
 }
@@ -1742,7 +1816,7 @@ rebuffer_object :: (using renderer : *%1, renderable : $T/interface %2) {
 
 %3
     gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, 0);
-    gl_bind_vertex_array(0);
+    gl_unbind_vertex_array();
 }
 
     END,
@@ -1752,44 +1826,39 @@ rebuffer_object :: (using renderer : *%1, renderable : $T/interface %2) {
 }
 
 
-generate_code_for_uploading_local_to_world_matrices :: (s: Shader_Metadata) -> string {
-    if !s.per_object_transforms return "";
-    return #string END
-
-    upload_to_gpu(*ltw_pool);
-
-    END;
-}
 
 generate_render :: (shader : Shader_Metadata) -> string {
     if shader.vertex_shader_supplies_geometry return generate_shader_supplied_geometry_render(shader);
 
     return tprint(#string END
-render :: (using renderer : *%1, primitive_mode: GLenum = %3) {
+render :: (using renderer : *%1, primitive_mode: GL_Primitive_Topology = .%3) {
 
     // todo think about if we should be using temporary storage.
 
-    gl_set_active_shader_program(shader_program_gl_handle);
+    gl_bind_shader_program(shader_program_gl_handle);
 
 %2
 
     gl_bind_vertex_array(vertex_attribute_array_gl_handle);
     index_count := prepare_index_buffer_for_queued_objects(*renderer.psr);
-    gl_draw_indexed_vertices_from_bound_vertex_array(
+    if !flush_uniforms(renderer) {gl_unbind_vertex_array();gl_unbind_shader_program();return;}
+%4    gl_draw_indexed_vertices_from_bound_vertex_array(
         primitive_mode,
         index_count,
         GL_UNSIGNED_INT,
         cast(*void) 0);
-    array_reset(*object_indices_to_render_this_frame);
+%5    array_reset(*object_indices_to_render_this_frame);
 
-    gl_bind_vertex_array(0);
-    gl_clear_active_shader_program();
+    gl_unbind_vertex_array();
+    gl_unbind_shader_program();
 }
 
     END, 
     get_renderer_struct_name(shader), 
-    generate_code_for_uploading_local_to_world_matrices(shader),
-    gl_primitive_mode_to_string(shader.primitive_mode),
+    "",
+    advance(gl_primitive_mode_to_string(shader.primitive_mode), 3),
+    generate_filtered_texture_draw_bindings(shader),
+    generate_filtered_texture_draw_restore(shader),
     );
 
 }
@@ -1825,23 +1894,24 @@ immediate_render :: (
 
     assert(indices.count > 0, "No indices to render.");
 
-    gl_set_active_shader_program(shader_program_gl_handle);
+    gl_bind_shader_program(shader_program_gl_handle);
     gl_bind_vertex_array(immediate_vertex_attribute_array_gl_handle);
 
 %3
     gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, immediate_index_buffer_gl_handle);
     gl_update_subdata_in_buffer_bound_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, 0, indices.count * size_of(u32), indices.data);
 
-    gl_draw_indexed_vertices_from_bound_vertex_array(GL_TRIANGLES, xx indices.count, GL_UNSIGNED_INT, cast(*void) 0);
-
-    gl_bind_vertex_array(0);
-    gl_clear_active_shader_program();
+    if !flush_uniforms(renderer) {gl_unbind_vertex_array();gl_unbind_shader_program();return;}
+%4    gl_draw_indexed_vertices_from_bound_vertex_array(.TRIANGLES, xx indices.count, GL_UNSIGNED_INT, cast(*void) 0);
+%5
+    gl_unbind_vertex_array();
+    gl_unbind_shader_program();
 }
 
     END,
     get_renderer_struct_name(shader),
     builder_to_string(*param_list),
-    builder_to_string(*upload_code));
+    builder_to_string(*upload_code), generate_filtered_texture_draw_bindings(shader),generate_filtered_texture_draw_restore(shader));
 
     // geometry convenience overload
     geometry_struct_name := tprint("%1_Geometry", shader.name);
@@ -1875,7 +1945,7 @@ immediate_render :: (using renderer : *%1, geometry : $T/interface %2) {
     return builder_to_string(*result);
 }
 
-generate_buffer_for_vertex_attribute :: (attribute_buffer_gl_handle : *GLuint, $attribute_type : Type, num_elements: u32) {
+generate_buffer_for_vertex_attribute :: (attribute_buffer_gl_handle : *GL_Buffer_Handle, $attribute_type : Type, num_elements: u32) {
     attribute_buffer_gl_handle.* = gl_create_buffer();
     gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, attribute_buffer_gl_handle.*);
     gl_allocate_storage_for_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, size_of(attribute_type) * num_elements, null, GL_DYNAMIC_DRAW);
@@ -1932,62 +2002,52 @@ gl_uniform_suffix_for_type :: (type: Type) -> string { // unused didn't see the 
 GL_Vertex_Uniform_Configuration :: struct { // (i don't give a) gl_vuc 
 
     type_in_jai: Type;
+    fixed_count:u32;
 
     var_name_in_shader : string;
 
     // Typed interfaces distinguish the shader path from valid host identifiers.
     identifier: string;
+    array_cache: int = -1;
+    array_element: int;
+    struct_location_path: string; // Ordinary member of a struct uniform.
+    element_location_path: string; // Relative to the indexed cache element.
     value_expression: string;
-    group_index: int = -1;
-    texture_target: GLenum;
-    texture_unit: s32;
+    is_sampler: bool;
+    texture_binding_target: GL_Texture_Binding_Target;
+    has_filter_override: bool;
+    filtering: Texture_Filtering;
+    jai_type_name: string;
     glsl_type_name: string;
 }
-// Both individual legacy setters and typed context setters share this mapping.
-generate_uniform_upload_call :: (uniform: GL_Vertex_Uniform_Configuration, location: string, value: string) -> string {
-    type := uniform.type_in_jai;
-    if type == Matrix4 return tprint("gl_set_uniform_matrix_4fv_on_active_shader_program(%, 1, GL_TRUE, *%.coef[0][0]);",location,value);
-    if type == Matrix3 return tprint("gl_set_uniform_matrix_3fv_on_active_shader_program(%, 1, GL_TRUE, *%.coef[0][0]);",location,value);
-    if type == Vector4 return tprint("gl_set_uniform_4f_on_active_shader_program(%, %.x, %.y, %.z, %.w);",location,value,value,value,value);
-    if type == Vector3 return tprint("gl_set_uniform_3f_on_active_shader_program(%, %.x, %.y, %.z);",location,value,value,value);
-    if type == Vector2 return tprint("gl_set_uniform_2f_on_active_shader_program(%, %.x, %.y);",location,value,value);
-    if type == float32 return tprint("gl_set_uniform_1f_on_active_shader_program(%, %);",location,value);
-    if type == u32 return tprint("gl_set_uniform_1ui_on_active_shader_program(%, %);",location,value);
-    if type == bool return tprint("gl_set_uniform_1i_on_active_shader_program(%, xx %);",location,value);
-    if type == s32 return tprint("gl_set_uniform_1i_on_active_shader_program(%, %);",location,value);
-    assert(false,"Unsupported uniform type %",type);
-    return "";
+generate_code_for_renderer_uniform_setter :: (shader:Shader_Metadata)->string {
+    return tprint(#string CODE
+// Stage one owned value. Draws or flush_uniforms upload pending values.
+set_uniform :: (renderer:*%1, uniform:*Cached_Uniform($T), value:T)->bool {
+    return set_cached_uniform(renderer.shader_program_gl_handle,uniform,value);
 }
 
-generate_code_for_uniform_setter_procedure :: (shader: Shader_Metadata, uniform: GL_Vertex_Uniform_Configuration) -> string {
-    name := generated_uniform_identifier(uniform);
-    call := generate_uniform_upload_call(uniform,tprint("renderer.%_uniform_location",name),"v");
-    return tprint(#string END
-
-set_%1_uniform :: (renderer : *%2, v: %3) {
-    %4
-}
-    END,name,get_renderer_struct_name(shader),uniform.type_in_jai,call);
+CODE
+    ,get_renderer_struct_name(shader));
 }
 
-generate_code_for_uniform_setter_procedures :: (shader : Shader_Metadata) -> string {
-    push_allocator(temp);
-    builder : String_Builder;
-
-    uniforms := shader_uniform_configurations(shader);
-    for uniforms {
-        if it.group_index >= 0 continue;
-        print_to_builder(*builder, generate_code_for_uniform_setter_procedure(shader, it));
-    }
-    append(*builder,generate_uniform_group_setters(shader));
-    return builder_to_string(*builder); 
+generate_code_for_renderer_texture_binding :: (shader:Shader_Metadata)->string {
+    return tprint(#string CODE
+bind_texture_to_unit_selected_by_sampler_uniform :: (renderer:*%, sampler_uniform:*Cached_Uniform(GL_Texture_Unit), texture_handle:GL_Texture_Handle($Kind)) {
+    // Binding a texture needs the current sampler unit before the draw flush.
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,sampler_uniform) return;
+    if !gl_uniform_binding_is_valid(sampler_uniform.binding) return;
+    gl_bind_texture_to_unit_selected_by_sampler_uniform(renderer.shader_program_gl_handle,gl_native_uniform_location(sampler_uniform.binding),texture_handle);
 }
 
+CODE
+    ,get_renderer_struct_name(shader));
+}
 
 init_vertex_attribute :: (
-        shader_program_gl_handle : GLuint,
-        vertex_attribute_array_gl_handle: GLuint,
-        attribute_buffer_gl_handle: GLuint,
+        shader_program_gl_handle : GL_Shader_Program_Handle,
+        vertex_attribute_array_gl_handle: GL_Vertex_Array_Handle,
+        attribute_buffer_gl_handle: GL_Buffer_Handle,
         var_name_in_shader: string,
         components_per_vertex: GLint,
         data_type_of_component: GLenum,
@@ -1999,25 +2059,26 @@ init_vertex_attribute :: (
     gl_bind_vertex_array(vertex_attribute_array_gl_handle);
     gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, attribute_buffer_gl_handle);
 
-    vertex_attribute_gl_handle : s32 = gl_get_vertex_attribute_location_in_shader_program(shader_program_gl_handle, temp_c_string(var_name_in_shader));
+    vertex_attribute_gl_handle := gl_get_vertex_attribute_location_in_shader_program(shader_program_gl_handle, temp_c_string(var_name_in_shader));
     if vertex_attribute_gl_handle < 0 return;
 
-    gl_enable_vertex_attribute_array(xx vertex_attribute_gl_handle);
+    gl_enable_vertex_attribute_array(vertex_attribute_gl_handle);
 
     // todo: there are probably more integer types right?
     data_type_is_integer : bool = data_type_of_component == GL_INT || data_type_of_component == GL_UNSIGNED_INT;
 
     if (data_type_is_integer) { 
         // doesn't take in the normalize value.
-        gl_define_integer_vertex_attribute_pointer(xx vertex_attribute_gl_handle, components_per_vertex, data_type_of_component, stride, pointer_offset_to_start_of_data);
+        gl_define_integer_vertex_attribute_pointer(vertex_attribute_gl_handle, components_per_vertex, data_type_of_component, stride, pointer_offset_to_start_of_data);
     } else {
-        gl_define_vertex_attribute_pointer(xx vertex_attribute_gl_handle, components_per_vertex, data_type_of_component, normalize, stride, pointer_offset_to_start_of_data);
+        gl_define_vertex_attribute_pointer(vertex_attribute_gl_handle, components_per_vertex, data_type_of_component, normalize, stride, pointer_offset_to_start_of_data);
     }
 
-    gl_bind_vertex_array(0);
+    gl_unbind_vertex_array();
 }
 
 #load "per_shader_renderer.jai";
 
 #load "shader_program_jai_bindings.jai";
 #load "shader_program.jai";
+#load "uniform_location_arrays.jai";

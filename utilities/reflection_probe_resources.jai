@@ -81,20 +81,22 @@ Reflection_Capture_Map_Build_Data :: struct {
 }
 
 Reflection_Probe_Resources :: struct {
-    cubemap_array_gl_handle: GLuint;
+    cubemap_array_gl_handle: GL_Texture_Handle(.TEXTURE_CUBE_MAP_ARRAY);
+    cubemap_face_array_texture: GL_Texture_Handle(.TEXTURE_2D_ARRAY);
     // GL 3.3 has 2D arrays but no core cube-map arrays. In that mode each
     // capture's six faces occupy consecutive 2D-array layers.
     cubemap_faces_are_2d_array: bool;
-    proxy_buffer_gl_handle: GLuint;
-    proxy_texture_gl_handle: GLuint;
+    proxy_buffer_gl_handle: GL_Buffer_Handle;
+    proxy_texture_gl_handle: GL_Texture_Handle(.TEXTURE_BUFFER);
     captures: [..] Reflection_Capture_Map_Record;
     cubemap_size: s32;
     num_mips: s32;
 }
 
 deinit :: (resources: *Reflection_Probe_Resources) {
-    if resources.cubemap_array_gl_handle != 0 gl_delete_texture(resources.cubemap_array_gl_handle);
-    if resources.proxy_texture_gl_handle != 0 gl_delete_texture(resources.proxy_texture_gl_handle);
+    if resources.cubemap_array_gl_handle.value != 0 gl_delete_texture(resources.cubemap_array_gl_handle);
+    if resources.cubemap_face_array_texture.value != 0 gl_delete_texture(resources.cubemap_face_array_texture);
+    if resources.proxy_texture_gl_handle.value != 0 gl_delete_texture(resources.proxy_texture_gl_handle);
     if resources.proxy_buffer_gl_handle != 0 gl_delete_buffer(resources.proxy_buffer_gl_handle);
     array_free(resources.captures);
     resources.* = .{};
@@ -149,8 +151,7 @@ load_reflection_probe_resources :: (path: string, gl33_face_array: bool = false)
     build_data := cast(*Reflection_Capture_Map_Build_Data) (data.data + build_data_start);
     capture_build_indices: [..] int;
     defer array_free(capture_build_indices);
-    max_array_layers: GLint = 0;
-    glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, *max_array_layers);
+    max_array_layers := gl_state.limits.max_array_texture_layers;
     max_capture_count := min(341, cast(int) max_array_layers / 6);
     for actor_index: 0..cast(int) header.actor_count-1 {
         if result.captures.count >= max_capture_count break;
@@ -193,23 +194,28 @@ load_reflection_probe_resources :: (path: string, gl33_face_array: bool = false)
     result.num_mips = reflection_capture_mip_count(result.cubemap_size);
     if result.num_mips == 0 return result, false;
 
-    TextureTarget: GLenum = cast(GLenum) (ifx gl33_face_array then GL_TEXTURE_2D_ARRAY else GL_TEXTURE_CUBE_MAP_ARRAY);
+    texture_binding_target: GL_Texture_Binding_Target = ifx gl33_face_array then .TEXTURE_2D_ARRAY else .TEXTURE_CUBE_MAP_ARRAY;
     result.cubemap_faces_are_2d_array = gl33_face_array;
-    glGenTextures(1, *result.cubemap_array_gl_handle);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(TextureTarget, result.cubemap_array_gl_handle);
+    if gl33_face_array {
+        result.cubemap_face_array_texture = gl_create_texture(.TEXTURE_2D_ARRAY);
+        gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_2D_ARRAY, result.cubemap_face_array_texture);
+    } else {
+        result.cubemap_array_gl_handle = gl_create_texture(.TEXTURE_CUBE_MAP_ARRAY);
+        gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_CUBE_MAP_ARRAY, result.cubemap_array_gl_handle);
+    }
     for mip: 0..result.num_mips-1 {
         mip_size := max(1, result.cubemap_size >> mip);
-        glTexImage3D(TextureTarget, cast(GLint) mip, cast(GLint) GL_RGBA16F,
+        gl_define_3d_image_for_texture_bound_to_binding_target_of_active_texture_unit(cast(GLenum) texture_binding_target, cast(GLint) mip, GL_RGBA16F,
             cast(GLsizei) mip_size, cast(GLsizei) mip_size, cast(GLsizei) (result.captures.count * 6),
             0, GL_RGBA, GL_HALF_FLOAT, null);
     }
-    glTexParameteri(TextureTarget, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(TextureTarget, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(TextureTarget, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(TextureTarget, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(TextureTarget, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-    glTexParameteri(TextureTarget, GL_TEXTURE_BASE_LEVEL, 0);
-    glTexParameteri(TextureTarget, GL_TEXTURE_MAX_LEVEL, result.num_mips - 1);
+    gl_set_integer_parameter_for_texture_bound_to_binding_target_of_active_texture_unit(texture_binding_target, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    gl_set_integer_parameter_for_texture_bound_to_binding_target_of_active_texture_unit(texture_binding_target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl_set_integer_parameter_for_texture_bound_to_binding_target_of_active_texture_unit(texture_binding_target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl_set_integer_parameter_for_texture_bound_to_binding_target_of_active_texture_unit(texture_binding_target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl_set_integer_parameter_for_texture_bound_to_binding_target_of_active_texture_unit(texture_binding_target, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+    gl_set_integer_parameter_for_texture_bound_to_binding_target_of_active_texture_unit(texture_binding_target, GL_TEXTURE_BASE_LEVEL, 0);
+    gl_set_integer_parameter_for_texture_bound_to_binding_target_of_active_texture_unit(texture_binding_target, GL_TEXTURE_MAX_LEVEL, result.num_mips - 1);
 
     for capture_index: 0..result.captures.count-1 {
         capture_data := *build_data[capture_build_indices[capture_index]];
@@ -237,14 +243,15 @@ load_reflection_probe_resources :: (path: string, gl33_face_array: bool = false)
                     deinit(*result);
                     return result, false;
                 }
-                glTexSubImage3D(TextureTarget, cast(GLint) mip, 0, 0,
+                gl_update_3d_subimage_of_texture_bound_to_binding_target_of_active_texture_unit(cast(GLenum) texture_binding_target, cast(GLint) mip, 0, 0,
                     cast(GLint) (capture_index * 6 + face), cast(GLsizei) mip_size, cast(GLsizei) mip_size, 1,
                     GL_RGBA, GL_HALF_FLOAT, cast(*void) (data.data + cast(int) source_offset));
                 local_offset += face_bytes;
             }
         }
     }
-    gl_bind_texture_to_binding_target_of_active_texture_unit(TextureTarget, 0);
+    if gl33_face_array gl_unbind_texture_from_binding_target_of_active_texture_unit(.TEXTURE_2D_ARRAY);
+    else gl_unbind_texture_from_binding_target_of_active_texture_unit(.TEXTURE_CUBE_MAP_ARRAY);
 
     proxy_data: [..] float32;
     defer array_free(proxy_data);
@@ -262,13 +269,13 @@ load_reflection_probe_resources :: (path: string, gl33_face_array: bool = false)
         });
     }
 
-    glGenBuffers(1, *result.proxy_buffer_gl_handle);
+    result.proxy_buffer_gl_handle = gl_create_buffer();
     gl_bind_buffer_to_binding_target(GL_TEXTURE_BUFFER, result.proxy_buffer_gl_handle);
-    glBufferData(GL_TEXTURE_BUFFER, proxy_data.count * size_of(float32), proxy_data.data, GL_STATIC_DRAW);
-    glGenTextures(1, *result.proxy_texture_gl_handle);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(GL_TEXTURE_BUFFER, result.proxy_texture_gl_handle);
-    glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, result.proxy_buffer_gl_handle);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(GL_TEXTURE_BUFFER, 0);
+    gl_allocate_storage_for_buffer_bound_to_binding_target(GL_TEXTURE_BUFFER, proxy_data.count * size_of(float32), proxy_data.data, GL_STATIC_DRAW);
+    result.proxy_texture_gl_handle = gl_create_texture(.TEXTURE_BUFFER);
+    gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_BUFFER, result.proxy_texture_gl_handle);
+    gl_define_buffer_texture_for_active_texture_unit(GL_TEXTURE_BUFFER, .RGBA32F, result.proxy_buffer_gl_handle);
+    gl_unbind_texture_from_binding_target_of_active_texture_unit(.TEXTURE_BUFFER);
     gl_bind_buffer_to_binding_target(GL_TEXTURE_BUFFER, 0);
     return result, true;
 }

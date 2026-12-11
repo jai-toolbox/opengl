@@ -6,6 +6,8 @@
 // diagnostic reporting that reads the optional profiling fields.
 OPENGL_BUDGETER_PROFILING_ENABLED :: OPENGL_ENABLE_BUDGETER_PROFILING;
 
+// this file kinda just feels like a wasteland, we should clean this up later.
+
 /*
 
 So I'm starting to see a higher level pattern appear here, which is good. Some visual representations of objects will require multiple shaders, for example a shader which does draws a border/outline on an object, then there might be a wireframe version (say you're in an editor) and then there might be the entirely lit object.
@@ -25,8 +27,10 @@ Then for the multi-shader renderable there is also a buffer object / queue rende
 
 #import "Hash_Table";
 #import "tbx/assets";
+#import "tbx/lighting";
 
-#load "better_api.jai";
+using #import "tbx/opengl/wrapper";
+#load "texture_filtering.jai";
 #load "utilities/framebuffer_capture.jai";
 #load "utilities/gpu_benchmark.jai";
 #load "utilities/render_throughput_model.jai";
@@ -71,6 +75,7 @@ This means that the local_to_world index can just be the number of objects you'v
 // these files needs to be generated first... need a way to do that smartly, what if they always just exist...
 // also loading everything is becoming more and more bad, can we not just do a module or something?
 #load "renderers/absolute_position_color_renderer.jai";
+#load "renderers/unlit_surface_renderer.jai";
 #load "renderers/absolute_position_color_alpha_renderer.jai";
 #load "renderers/transform_position_color_alpha_renderer.jai";
 #load "renderers/camera_per_object_transform_color_renderer.jai";
@@ -80,6 +85,7 @@ This means that the local_to_world index can just be the number of objects you'v
 #load "renderers/object_id_selection_outline_renderer.jai";
 #load "renderers/camera_per_object_transform_position_point_color_renderer.jai";
 #load "renderers/multi_channel_signed_distance_field_text_renderer.jai";
+#load "renderers/ui_image_renderer.jai";
 #load "renderers/transform_msdf_text_renderer.jai";
 #load "renderers/camera_per_object_transform_normal_border_renderer.jai";
 #load "renderers/camera_per_object_transform_object_id_renderer.jai";
@@ -88,6 +94,7 @@ This means that the local_to_world index can just be the number of objects you'v
 #load "renderers/camera_per_object_transform_deferred_lighting_compute_light_pass_renderer.jai";
 #load "renderers/camera_per_object_transforms_packed_texture_renderer.jai"; // bad plural on transforms
 #load "renderers/camera_per_object_transform_packed_texture_light_baked_renderer.jai";
+#load "renderers/camera_per_object_transform_packed_texture_light_baked_depth_prepass_renderer.jai";
 #load "renderers/camera_per_object_transform_packed_texture_light_baked_reflection_capture_renderer.jai";
 #load "renderers/reflection_probe_ggx_prefilter_renderer.jai";
 #load "renderers/camera_per_object_transform_packed_texture_2_channel_renderer.jai";
@@ -106,8 +113,10 @@ This means that the local_to_world index can just be the number of objects you'v
 
 // #load "deferred_lighting.jai";
 #load "utilities/camera_infinite_grid.jai";
-#load "generation/local_to_world_matrix_pool.jai";
+#import "tbx/index_pool";
+#load "generation/cached_uniforms.jai";
 #load "utilities/skybox.jai";
+#load "utilities/environment_reflections.jai";
 #load "utilities/hdr_post_process.jai";
 #load "utilities/render_target.jai";
 
@@ -119,14 +128,14 @@ This means that the local_to_world index can just be the number of objects you'v
 }
 
 
-check_compile_errors :: (shader : GLuint) -> success: bool, info_log : string {
+check_compile_errors :: (shader : GL_Shader_Handle) -> success: bool, info_log : string {
     success : s32;
-    glGetShaderiv (shader, GL_COMPILE_STATUS, *success);
+    glGetShaderiv (cast(GLuint) shader, GL_COMPILE_STATUS, *success);
     if !success {
         info_len : s32;
-        glGetShaderiv (shader, GL_INFO_LOG_LENGTH, *info_len);
+        glGetShaderiv (cast(GLuint) shader, GL_INFO_LOG_LENGTH, *info_len);
         info_data := cast (*u8) alloc (info_len,, temp);
-        glGetShaderInfoLog (shader, xx info_len, xx *info_len, info_data);
+        glGetShaderInfoLog (cast(GLuint) shader, xx info_len, xx *info_len, info_data);
         result : string;
         result.data = info_data;
         result.count = info_len;
@@ -137,14 +146,14 @@ check_compile_errors :: (shader : GLuint) -> success: bool, info_log : string {
     return true, "";
 }
 
-check_link_errors :: (program : GLuint) -> success: bool, info_log : string {
+check_link_errors :: (program : GL_Shader_Program_Handle) -> success: bool, info_log : string {
     success : s32;
-    glGetProgramiv (program, GL_LINK_STATUS, *success);
+    glGetProgramiv (cast(GLuint) program, GL_LINK_STATUS, *success);
     if !success {
         info_len : s32;
-        glGetProgramiv (program, GL_INFO_LOG_LENGTH, *info_len);
+        glGetProgramiv (cast(GLuint) program, GL_INFO_LOG_LENGTH, *info_len);
         info_data := cast (*u8) alloc (info_len,, temp);
-        glGetProgramInfoLog (program, xx info_len, xx *info_len, info_data);
+        glGetProgramInfoLog (cast(GLuint) program, xx info_len, xx *info_len, info_data);
         result : string;
         result.data = info_data;
         result.count = info_len;
@@ -155,30 +164,41 @@ check_link_errors :: (program : GLuint) -> success: bool, info_log : string {
     return true, "";
 }
 
-create_shader_program :: (vertex_source : string, fragment_source : string) -> program_handle: GLuint, success: bool {
+create_shader_program :: (vertex_source : string, fragment_source : string, storage_limits: *GL_Uniform_Storage_Limits = null) -> program_handle: GL_Shader_Program_Handle, success: bool {
+    if !gl_state return 0, false;
+    storage: *GL_Uniform_Storage;
+    {
+        push_allocator(gl_state.shared_objects.allocator);
+        storage = New(GL_Uniform_Storage);
+        limits := ifx storage_limits then storage_limits.* else gl_current_uniform_storage_limits();
+        storage.* = gl_plan_uniform_storage(vertex_source, fragment_source, limits);
+    }
+    installed := false;
+    defer if !installed { push_allocator(storage.allocator); gl_deinit_uniform_storage(storage); free(storage); }
+    if !storage.success { log_error("Uniform storage selection failed: %", storage.error); return 0, false; }
     // in order to operate opengl you pretty much have to understand the entire rendering pipeline for rasterization on the gpu at a high level
 	// OpenGL requires us to create at least a vertex shader and a
 	// fragment shader, to create a shader program that it can execute.
 
-	vertex_shader_handle := glCreateShader (GL_VERTEX_SHADER);
-	defer glDeleteShader (vertex_shader_handle);
+	vertex_shader_handle := gl_create_shader(GL_VERTEX_SHADER);
+	defer gl_delete_shader(vertex_shader_handle);
 
-    shaders := *u8.[   SHADER_PREFIX.data ,    vertex_source.data ];
-    lengths := s32.[xx SHADER_PREFIX.count, xx vertex_source.count];
-	glShaderSource (vertex_shader_handle, 2, shaders.data, lengths.data);
-	glCompileShader (vertex_shader_handle);
+    shaders := *u8.[   SHADER_PREFIX.data ,    storage.sources[0].data ];
+    lengths := s32.[xx SHADER_PREFIX.count, xx storage.sources[0].count];
+	gl_set_shader_source(vertex_shader_handle, 2, shaders.data, lengths.data);
+	gl_compile_shader(vertex_shader_handle);
 	ok, info_log := check_compile_errors (vertex_shader_handle);
 	if !ok {
 		log_error("Could not compile vertex shader %", info_log);
 		return 0, false;
 	}
 
-	fragment_shader_handle := glCreateShader (GL_FRAGMENT_SHADER);
-	defer glDeleteShader (fragment_shader_handle);
-	shaders[1] =    fragment_source.data;
-	lengths[1] = xx fragment_source.count;
-	glShaderSource (fragment_shader_handle, 2, shaders.data, lengths.data);
-	glCompileShader (fragment_shader_handle);
+	fragment_shader_handle := gl_create_shader(GL_FRAGMENT_SHADER);
+	defer gl_delete_shader(fragment_shader_handle);
+	shaders[1] =    storage.sources[1].data;
+	lengths[1] = xx storage.sources[1].count;
+	gl_set_shader_source(fragment_shader_handle, 2, shaders.data, lengths.data);
+	gl_compile_shader(fragment_shader_handle);
 
 	ok, info_log = check_compile_errors (fragment_shader_handle);
 	if !ok {
@@ -186,11 +206,11 @@ create_shader_program :: (vertex_source : string, fragment_source : string) -> p
 		return 0, false;
 	}
 
-	result := glCreateProgram ();
-	glAttachShader(result, vertex_shader_handle);
-	glAttachShader(result, fragment_shader_handle);
+	result := gl_create_shader_program();
+	gl_attach_shader_to_program(result, vertex_shader_handle);
+	gl_attach_shader_to_program(result, fragment_shader_handle);
 
-	glLinkProgram(result);
+	gl_link_shader_program(result);
 	ok, info_log = check_link_errors (result);
 
 	if !ok {
@@ -199,6 +219,11 @@ create_shader_program :: (vertex_source : string, fragment_source : string) -> p
 		return 0, false;
 	}
 
+    if !gl_install_uniform_storage(result, storage) {
+        gl_delete_shader_program(result);
+        return 0, false;
+    }
+    installed = true;
 	return result, true;
 }
 
@@ -253,6 +278,4 @@ set_opengl_swaps_in_flight :: (count: s32) {
     }
 }
 
-// The shared tbx/ui module produces backend-neutral draw buffers. This file
-// owns the OpenGL implementation that uploads and renders those buffers.
 #load "utilities/ui.jai";
