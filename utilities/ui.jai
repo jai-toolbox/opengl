@@ -3,16 +3,6 @@
 UI     :: #import "tbx/ui";
 #scope_export
 
-OpenGL_UI_Image_Renderer :: struct {
-    shader_program: GL_Shader_Program_Handle;
-    vertex_array: GL_Vertex_Array_Handle;
-    index_buffer: GL_Buffer_Handle;
-    position_buffer: GL_Buffer_Handle;
-    texture_coordinate_buffer: GL_Buffer_Handle;
-    rgba_color_buffer: GL_Buffer_Handle;
-    texture_sampler_uniform_location: GL_Uniform_Location(GL_Texture_Unit);
-}
-
 OpenGL_UI_Target_Changes :: struct {
     target:*UI.UI_Render_Target;
     changes:*GL_State_Changes;
@@ -22,7 +12,7 @@ OpenGL_UI_Renderer :: struct {
     target_changes:[..]OpenGL_UI_Target_Changes;
     geometry_renderer: Absolute_Position_Color_Alpha_Renderer;
     text_renderer: Multi_Channel_Signed_Distance_Field_Text_Renderer;
-    image_renderer: OpenGL_UI_Image_Renderer;
+    image_renderer: Ui_Image_Renderer;
     font_atlas_texture: GL_Texture_Handle(.TEXTURE_2D);
     text_vertex_capacity: s64 = UI.UI_RENDER_BATCH_MAX_VERTICES;
     text_index_capacity: s64 = UI.UI_RENDER_BATCH_MAX_INDICES;
@@ -30,35 +20,6 @@ OpenGL_UI_Renderer :: struct {
 
 OPENGL_UI_IMAGE_VERTEX_SHADER :: Ui_Image_Vertex_Source;
 OPENGL_UI_IMAGE_FRAGMENT_SHADER :: Ui_Image_Fragment_Source;
-
-init :: (renderer: *OpenGL_UI_Image_Renderer) -> success: bool {
-    program, ok := create_shader_program(Ui_Image_Vertex_Source, Ui_Image_Fragment_Source);
-    if !ok return false;
-
-    // UI batches stream directly into the immediate buffers and draw indexed subranges.
-    buffers: Ui_Image_Renderer;
-    buffers.shader_program_gl_handle = program;
-    init_immediate_buffers(*buffers);
-    renderer.shader_program = program;
-    renderer.texture_sampler_uniform_location.value = gl_get_uniform_location_in_shader_program(program, "texture_sampler");
-    renderer.vertex_array = buffers.immediate_vertex_attribute_array_gl_handle;
-    renderer.index_buffer = buffers.immediate_index_buffer_gl_handle;
-    renderer.position_buffer = buffers.immediate_positions_buffer_gl_handle;
-    renderer.texture_coordinate_buffer = buffers.immediate_passthrough_texture_coordinates_buffer_gl_handle;
-    renderer.rgba_color_buffer = buffers.immediate_passthrough_rgba_colors_buffer_gl_handle;
-    gl_unbind_vertex_array();
-    return true;
-}
-
-deinit :: (renderer: *OpenGL_UI_Image_Renderer) {
-    if renderer.shader_program           gl_delete_shader_program(renderer.shader_program);
-    if renderer.vertex_array             gl_delete_vertex_array(renderer.vertex_array);
-    if renderer.index_buffer             gl_delete_buffer(renderer.index_buffer);
-    if renderer.position_buffer          gl_delete_buffer(renderer.position_buffer);
-    if renderer.texture_coordinate_buffer gl_delete_buffer(renderer.texture_coordinate_buffer);
-    if renderer.rgba_color_buffer        gl_delete_buffer(renderer.rgba_color_buffer);
-    renderer.* = .{};
-}
 
 upload_msdf_font_atlas_to_opengl :: (
     renderer: *OpenGL_UI_Renderer,
@@ -95,10 +56,7 @@ init :: (
     font: *UI.MSDF_Font,
     atlas_png_path: string
 ) -> success: bool {
-    init(*renderer.geometry_renderer);
-    init(*renderer.text_renderer);
-
-    if !init(*renderer.image_renderer) {
+    if !init(*renderer.geometry_renderer) || !init(*renderer.text_renderer) || !init(*renderer.image_renderer) {
         deinit(renderer);
         return false;
     }
@@ -132,14 +90,14 @@ upload_opengl_ui_draw_buffers :: (renderer: *OpenGL_UI_Renderer, buffers: *UI.UI
 
     if buffers.image_indices.count > 0 {
         image := *renderer.image_renderer;
-        gl_bind_vertex_array(image.vertex_array);
-        gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, image.position_buffer);
+        gl_bind_vertex_array(image.immediate_vertex_attribute_array_gl_handle);
+        gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, image.immediate_positions_buffer_gl_handle);
         gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, 0, buffers.image_positions.count * size_of(Vector3), buffers.image_positions.data);
-        gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, image.texture_coordinate_buffer);
+        gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, image.immediate_passthrough_texture_coordinates_buffer_gl_handle);
         gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, 0, buffers.image_texture_coordinates.count * size_of(Vector2), buffers.image_texture_coordinates.data);
-        gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, image.rgba_color_buffer);
+        gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, image.immediate_passthrough_rgba_colors_buffer_gl_handle);
         gl_update_subdata_in_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, 0, buffers.image_rgba_colors.count * size_of(Vector4), buffers.image_rgba_colors.data);
-        gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, image.index_buffer);
+        gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, image.immediate_index_buffer_gl_handle);
         gl_update_subdata_in_buffer_bound_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, 0, buffers.image_indices.count * size_of(u32), buffers.image_indices.data);
     }
 
@@ -211,9 +169,8 @@ render_opengl_ui_command_list :: (
                     gl_bind_shader_program(text.shader_program_gl_handle);
                     gl_bind_vertex_array(text.immediate_vertex_attribute_array_gl_handle);
                     gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, text.immediate_index_buffer_gl_handle);
-                    gl_set_active_texture_unit(0);
-                    gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_2D, GL_Texture_Handle(.TEXTURE_2D).{cast(u32) font.texture_handle});
-                    set_uniform(text, *text.uniform_bindings.texture_sampler, 0);
+                    bind_texture_to_unit_selected_by_sampler_uniform(text, *text.uniform_bindings.texture_sampler,
+                        GL_Texture_Handle(.TEXTURE_2D).{cast(u32) font.texture_handle});
                     set_uniform(text, *text.uniform_bindings.aspect_ratio, .{1.0, 1.0});
                     set_uniform(text, *text.uniform_bindings.screen_pixels_per_distance_range,
                         UI.msdf_screen_pixels_per_distance_range(font, command.font_size)
@@ -231,12 +188,11 @@ render_opengl_ui_command_list :: (
                 texture := GL_Texture_Handle(.TEXTURE_2D).{cast(u32) command.texture_handle};
                 if !active_type_is_set || active_type != .IMAGE || active_image_texture != texture {
                     image := *renderer.image_renderer;
-                    gl_bind_shader_program(image.shader_program);
-                    gl_bind_vertex_array(image.vertex_array);
-                    gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, image.index_buffer);
-                    gl_set_active_texture_unit(0);
-                    gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_2D, texture);
-                    gl_set_uniform_on_bound_shader_program(image.texture_sampler_uniform_location, 0);
+                    gl_bind_shader_program(image.shader_program_gl_handle);
+                    gl_bind_vertex_array(image.immediate_vertex_attribute_array_gl_handle);
+                    gl_bind_buffer_to_binding_target(GL_ELEMENT_ARRAY_BUFFER, image.immediate_index_buffer_gl_handle);
+                    bind_texture_to_unit_selected_by_sampler_uniform(image, *image.uniform_bindings.texture_sampler, texture);
+                    if !flush_uniforms(image) continue;
                     active_type = .IMAGE;
                     active_type_is_set = true;
                     active_image_texture = texture;

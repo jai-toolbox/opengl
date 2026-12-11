@@ -10,14 +10,8 @@ Cubemap :: struct {
 }
 
 Skybox_Renderer :: struct {
-    shader_program_gl_handle: GL_Shader_Program_Handle;
-    vertex_array_gl_handle: GL_Vertex_Array_Handle;
-    position_buffer_gl_handle: GL_Buffer_Handle;
-
-    world_to_camera_uniform_location: GL_Uniform_Location(Matrix4);
-    camera_to_clip_uniform_location: GL_Uniform_Location(Matrix4);
-    skybox_cubemap_uniform_location: GL_Uniform_Location(GL_Texture_Unit);
-    exposure_uniform_location: GL_Uniform_Location(float32);
+    renderer: Skybox_Shader_Renderer;
+    object_index: u32;
 }
 
 /*
@@ -138,19 +132,10 @@ load_nature_cubemap :: () -> Cubemap, bool {
     return cubemap, success;
 }
 
-init :: (using renderer: *Skybox_Renderer) {
-    vertex_shader_source := #run read_entire_file(tprint("%../shaders/out/skybox.vert", #filepath));
-    fragment_shader_source := #run read_entire_file(tprint("%../shaders/out/skybox.frag", #filepath));
-
-    shader_program_handle, success := create_shader_program(vertex_shader_source, fragment_shader_source);
-    assert(success, "Failed to create skybox shader program");
-    shader_program_gl_handle = shader_program_handle;
-
-    world_to_camera_uniform_location.value = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "world_to_camera");
-    camera_to_clip_uniform_location.value = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "camera_to_clip");
-    skybox_cubemap_uniform_location.value = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "skybox_cubemap");
-    exposure_uniform_location.value = gl_get_uniform_location_in_shader_program(shader_program_gl_handle, "exposure");
-
+init :: (skybox: *Skybox_Renderer) {
+    renderer := *skybox.renderer;
+    renderer.max_num_elements_in_each_buffer = 36;
+    assert(init(renderer), "Failed to initialize the skybox shader renderer");
     vertices := Vector3.[
         .{-1,  1, -1}, .{-1, -1, -1}, .{ 1, -1, -1}, .{ 1, -1, -1}, .{ 1,  1, -1}, .{-1,  1, -1},
         .{-1, -1,  1}, .{-1, -1, -1}, .{-1,  1, -1}, .{-1,  1, -1}, .{-1,  1,  1}, .{-1, -1,  1},
@@ -159,56 +144,39 @@ init :: (using renderer: *Skybox_Renderer) {
         .{-1,  1, -1}, .{ 1,  1, -1}, .{ 1,  1,  1}, .{ 1,  1,  1}, .{-1,  1,  1}, .{-1,  1, -1},
         .{-1, -1, -1}, .{-1, -1,  1}, .{ 1, -1, -1}, .{ 1, -1, -1}, .{-1, -1,  1}, .{ 1, -1,  1},
     ];
-
-    vertex_array_gl_handle = gl_create_vertex_array();
-    gl_bind_vertex_array(vertex_array_gl_handle);
-
-    position_buffer_gl_handle = gl_create_buffer();
-    gl_bind_buffer_to_binding_target(GL_ARRAY_BUFFER, position_buffer_gl_handle);
-    gl_allocate_storage_for_buffer_bound_to_binding_target(GL_ARRAY_BUFFER, vertices.count * size_of(Vector3), vertices.data, GL_STATIC_DRAW);
-
-    position_location := gl_get_vertex_attribute_location_in_shader_program(shader_program_gl_handle, "position");
-    gl_enable_vertex_attribute_array(xx position_location);
-    gl_define_vertex_attribute_pointer(xx position_location, 3, GL_FLOAT, GL_FALSE, 0, null);
-
-    gl_unbind_vertex_array();
+    indices: [36] u32;
+    for *index, i: indices index.* = cast(u32) i;
+    success: bool;
+    skybox.object_index, success = buffer_object(renderer, indices, vertices);
+    assert(success, "Failed to buffer skybox geometry");
 }
 
 render_skybox :: (
-    using renderer: *Skybox_Renderer,
+    skybox: *Skybox_Renderer,
     cubemap: Cubemap,
     world_to_camera: Matrix4,
     camera_to_clip: Matrix4,
     exposure: float32 = 1.0,
 ) {
+    renderer := *skybox.renderer;
     view_without_translation := world_to_camera;
     view_without_translation.coef[0][3] = 0;
     view_without_translation.coef[1][3] = 0;
     view_without_translation.coef[2][3] = 0;
 
     gl_set_depth_test_pass_condition(.LESS_OR_EQUAL);
-    gl_set_depth_writes(GL_FALSE);
-
-    gl_bind_shader_program(shader_program_gl_handle);
-    gl_set_uniform_on_bound_shader_program(world_to_camera_uniform_location, view_without_translation);
-    gl_set_uniform_on_bound_shader_program(camera_to_clip_uniform_location, camera_to_clip);
-    gl_set_uniform_on_bound_shader_program(skybox_cubemap_uniform_location, 2);
-    gl_set_uniform_on_bound_shader_program(exposure_uniform_location, exposure);
-
-    gl_set_active_texture_unit(2);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_CUBE_MAP, cubemap.texture_gl_handle);
-
-    gl_bind_vertex_array(vertex_array_gl_handle);
-    gl_draw_vertices_from_bound_vertex_array(.TRIANGLES, 0, 36);
-    gl_unbind_vertex_array();
-
-    gl_unbind_shader_program();
-    gl_set_depth_writes(GL_TRUE);
+    gl_disable_depth_writes();
+    set_uniform(renderer, *renderer.uniform_bindings.world_to_camera, view_without_translation);
+    set_uniform(renderer, *renderer.uniform_bindings.camera_to_clip, camera_to_clip);
+    set_uniform(renderer, *renderer.uniform_bindings.exposure, exposure);
+    bind_texture_to_unit_selected_by_sampler_uniform(renderer, *renderer.uniform_bindings.skybox_cubemap, cubemap.texture_gl_handle);
+    queue_render(renderer, skybox.object_index);
+    render(renderer);
+    gl_enable_depth_writes();
     gl_set_depth_test_pass_condition(.LESS);
 }
 
-deinit :: (using renderer: *Skybox_Renderer) {
-    gl_delete_shader_program(shader_program_gl_handle);
-    gl_delete_vertex_array(vertex_array_gl_handle);
-    gl_delete_buffer(position_buffer_gl_handle);
+deinit :: (skybox: *Skybox_Renderer) {
+    deinit(*skybox.renderer);
+    skybox.* = .{};
 }

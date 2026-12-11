@@ -296,11 +296,29 @@ glsl_component_type :: (type_name: string) -> GLenum {
     return GL_FLOAT;
 }
 
-legacy_shader_program_path :: (program: Shader_Program_Metadata) -> bool {
-    return starts_with(program.vertex_shader_path, "modules/tbx/opengl/shaders/out/")
-        || starts_with(program.fragment_shader_path, "modules/tbx/opengl/shaders/out/")
-        || starts_with(program.vertex_shader_path, "src/tbx/opengl/shaders/out/")
-        || starts_with(program.fragment_shader_path, "src/tbx/opengl/shaders/out/");
+// Preserve the public renderer argument order when moving these shaders to Jai.
+shader_program_preserves_renderer_layout :: (program: Shader_Program_Metadata) -> bool {
+    if program.name == "Absolute_Position_Color" return true;
+    if program.name == "Camera_Absolute_Position_Color" return true;
+    if program.name == "Camera_Per_Object_Transform_Color_Alpha" return true;
+    if program.name == "Camera_Per_Object_Transform_Color_Skeletal_Animation" return true;
+    if program.name == "Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass" return true;
+    if program.name == "Camera_Per_Object_Transform_Deferred_Lighting_Geometry_Pass" return true;
+    if program.name == "Camera_Per_Object_Transform_Normal_Border" return true;
+    if program.name == "Camera_Per_Object_Transform_Object_Id" return true;
+    if program.name == "Camera_Per_Object_Transform_Packed_Texture_2_Channel" return true;
+    if program.name == "Camera_Per_Object_Transform_Packed_Texture_Light_Baked" return true;
+    if program.name == "Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass" return true;
+    if program.name == "Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Reflection_Capture" return true;
+    if program.name == "Camera_Per_Object_Transform_Pbr_Packed_Texture" return true;
+    if program.name == "Camera_Per_Object_Transform_Pbr_Packed_Texture_Skeletal_Animation" return true;
+    if program.name == "Camera_Per_Object_Transform_Position_Point_Color" return true;
+    if program.name == "Camera_Per_Object_Transform_Texture" return true;
+    if program.name == "Camera_Per_Object_Transforms_Packed_Texture" return true;
+    if program.name == "Reflection_Probe_Ggx_Prefilter" return true;
+    if program.name == "Transform_MSDF_Text" return true;
+    if program.name == "Transform_Position_Color_Alpha" return true;
+    return false;
 }
 
 
@@ -852,7 +870,7 @@ generate_shader_renderer_from_program :: (program_path: string, program: Shader_
         config := glsl_variable_to_vertex_attribute_configuration(it);
         shader_program_add_attribute_config_if_missing(*attributes, config);
     }
-    if legacy_shader_program_path(program) {
+    if shader_program_preserves_renderer_layout(program) {
         legacy_add_pbr_extra_attributes(program, *attributes);
         sort_legacy_attribute_configs(program, *attributes);
     }
@@ -872,7 +890,7 @@ generate_shader_renderer_from_program :: (program_path: string, program: Shader_
         config := glsl_variable_to_uniform_configuration(it);
         shader_program_add_uniform_config_if_missing(*uniforms, config);
     }
-    if legacy_shader_program_path(program) sort_legacy_uniform_configs(program, *uniforms);
+    if shader_program_preserves_renderer_layout(program) sort_legacy_uniform_configs(program, *uniforms);
 
     shader := Shader_Metadata.{
         name = program.name,

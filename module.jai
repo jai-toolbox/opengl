@@ -97,6 +97,11 @@ This means that the local_to_world index can just be the number of objects you'v
 #load "renderers/camera_per_object_transform_packed_texture_light_baked_depth_prepass_renderer.jai";
 #load "renderers/camera_per_object_transform_packed_texture_light_baked_reflection_capture_renderer.jai";
 #load "renderers/reflection_probe_ggx_prefilter_renderer.jai";
+#load "renderers/skybox_shader_renderer.jai";
+#load "renderers/environment_brdf_renderer.jai";
+#load "renderers/hdr_bright_extract_renderer.jai";
+#load "renderers/hdr_blur_renderer.jai";
+#load "renderers/hdr_tone_map_renderer.jai";
 #load "renderers/camera_per_object_transform_packed_texture_2_channel_renderer.jai";
 #load "renderers/camera_per_object_transform_pbr_packed_texture_renderer.jai";
 #load "renderers/camera_per_object_transform_texture_renderer.jai";

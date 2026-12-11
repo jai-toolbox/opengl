@@ -6,11 +6,9 @@ HDR_Post_Process :: struct {
     bloom_framebuffers: [2] GL_Framebuffer_Handle;
     bloom_textures: [2] GL_Texture_Handle(.TEXTURE_2D);
 
-    fullscreen_vertex_array: GL_Vertex_Array_Handle;
-
-    bright_extract_shader: GL_Shader_Program_Handle;
-    blur_shader: GL_Shader_Program_Handle;
-    tone_map_shader: GL_Shader_Program_Handle;
+    bright_extract_renderer: Hdr_Bright_Extract_Renderer;
+    blur_renderer: Hdr_Blur_Renderer;
+    tone_map_renderer: Hdr_Tone_Map_Renderer;
 
     width: s32 = 0;
     height: s32 = 0;
@@ -25,37 +23,9 @@ HDR_Post_Process :: struct {
 }
 
 init :: (using hdr: *HDR_Post_Process, initial_width: s32, initial_height: s32) {
-    bright_vs_loaded, fullscreen_vs := load_asset("modules/tbx/opengl/shaders/out/fullscreen_quad_texture.vert");
-    assert(bright_vs_loaded, "Failed to load fullscreen quad vertex shader");
-
-    bright_fs_loaded, bright_fs := load_asset("modules/tbx/opengl/shaders/out/hdr_bright_extract.frag");
-    assert(bright_fs_loaded, "Failed to load HDR bright extract shader");
-    bright_program, bright_ok := create_shader_program(fullscreen_vs, bright_fs);
-    assert(bright_ok, "Failed to create HDR bright extract shader program");
-    bright_extract_shader = bright_program;
-
-    blur_fs_loaded, blur_fs := load_asset("modules/tbx/opengl/shaders/out/hdr_blur.frag");
-    assert(blur_fs_loaded, "Failed to load HDR blur shader");
-    blur_program, blur_ok := create_shader_program(fullscreen_vs, blur_fs);
-    assert(blur_ok, "Failed to create HDR blur shader program");
-    blur_shader = blur_program;
-
-    tone_fs_loaded, tone_fs := load_asset("modules/tbx/opengl/shaders/out/hdr_tone_map.frag");
-    assert(tone_fs_loaded, "Failed to load HDR tone map shader");
-    tone_program, tone_ok := create_shader_program(fullscreen_vs, tone_fs);
-    assert(tone_ok, "Failed to create HDR tone map shader program");
-    tone_map_shader = tone_program;
-
-    fullscreen_vertex_array = gl_create_vertex_array();
-
-    gl_bind_shader_program(bright_extract_shader);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(GL_Texture_Unit).{value = gl_get_uniform_location_in_shader_program(bright_extract_shader, "hdr_scene_texture")}, 0);
-    gl_bind_shader_program(blur_shader);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(GL_Texture_Unit).{value = gl_get_uniform_location_in_shader_program(blur_shader, "source_texture")}, 0);
-    gl_bind_shader_program(tone_map_shader);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(GL_Texture_Unit).{value = gl_get_uniform_location_in_shader_program(tone_map_shader, "hdr_scene_texture")}, 0);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(GL_Texture_Unit).{value = gl_get_uniform_location_in_shader_program(tone_map_shader, "bloom_texture")}, 1);
-    gl_unbind_shader_program();
+    assert(init(*bright_extract_renderer), "Failed to initialize HDR bright extraction");
+    assert(init(*blur_renderer), "Failed to initialize HDR blur");
+    assert(init(*tone_map_renderer), "Failed to initialize HDR tone mapping");
 
     initialized = true;
     resize(hdr, initial_width, initial_height);
@@ -151,7 +121,7 @@ begin_hdr_scene :: (using hdr: *HDR_Post_Process, clear_color: Vector4) {
 
 render_hdr_to_default :: (using hdr: *HDR_Post_Process) {
     gl_keep_fragments_that_fail_depth_test();
-    gl_set_depth_writes(GL_FALSE);
+    gl_disable_depth_writes();
 
     if enable_bloom {
         render_bloom(hdr);
@@ -161,20 +131,16 @@ render_hdr_to_default :: (using hdr: *HDR_Post_Process) {
     gl_set_viewport_rectangle(0, 0, xx width, xx height);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    gl_set_active_texture_unit(0);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_2D, scene_color_texture);
-    gl_set_active_texture_unit(1);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_2D, bloom_textures[0]);
+    renderer := *tone_map_renderer;
+    bind_texture_to_unit_selected_by_sampler_uniform(renderer, *renderer.uniform_bindings.hdr_scene_texture, scene_color_texture);
+    bind_texture_to_unit_selected_by_sampler_uniform(renderer, *renderer.uniform_bindings.bloom_texture, bloom_textures[0]);
+    set_uniform(renderer, *renderer.uniform_bindings.enable_bloom, enable_bloom);
+    set_uniform(renderer, *renderer.uniform_bindings.bloom_strength, bloom_strength);
+    set_uniform(renderer, *renderer.uniform_bindings.exposure, exposure);
+    set_uniform(renderer, *renderer.uniform_bindings.output_mode, output_mode);
+    render(renderer);
 
-    gl_bind_shader_program(tone_map_shader);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(bool).{value = gl_get_uniform_location_in_shader_program(tone_map_shader, "enable_bloom")}, xx enable_bloom);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(float32).{value = gl_get_uniform_location_in_shader_program(tone_map_shader, "bloom_strength")}, bloom_strength);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(float32).{value = gl_get_uniform_location_in_shader_program(tone_map_shader, "exposure")}, exposure);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(s32).{value = gl_get_uniform_location_in_shader_program(tone_map_shader, "output_mode")}, output_mode);
-    draw_fullscreen_quad(hdr);
-
-    gl_unbind_shader_program();
-    gl_set_depth_writes(GL_TRUE);
+    gl_enable_depth_writes();
     gl_discard_fragments_that_fail_depth_test();
 }
 
@@ -182,12 +148,10 @@ render_bloom :: (using hdr: *HDR_Post_Process) {
     gl_bind_framebuffer_to_binding_target(.FRAMEBUFFER, bloom_framebuffers[0]);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    gl_set_active_texture_unit(0);
-    gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_2D, scene_color_texture);
-
-    gl_bind_shader_program(bright_extract_shader);
-    gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(float32).{value = gl_get_uniform_location_in_shader_program(bright_extract_shader, "bloom_threshold")}, bloom_threshold);
-    draw_fullscreen_quad(hdr);
+    bright := *bright_extract_renderer;
+    bind_texture_to_unit_selected_by_sampler_uniform(bright, *bright.uniform_bindings.hdr_scene_texture, scene_color_texture);
+    set_uniform(bright, *bright.uniform_bindings.bloom_threshold, bloom_threshold);
+    render(bright);
 
     horizontal := true;
     for 0..blur_iterations - 1 {
@@ -196,16 +160,12 @@ render_bloom :: (using hdr: *HDR_Post_Process) {
 
         gl_bind_framebuffer_to_binding_target(.FRAMEBUFFER, bloom_framebuffers[target_index]);
         glClear(GL_COLOR_BUFFER_BIT);
-        gl_set_active_texture_unit(0);
-        gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_2D, bloom_textures[source_index]);
-
-        gl_bind_shader_program(blur_shader);
-        if horizontal {
-            gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(Vector2).{value = gl_get_uniform_location_in_shader_program(blur_shader, "texel_step")}, .{1.0 / cast(float32) width, 0.0});
-        } else {
-            gl_set_uniform_on_bound_shader_program(GL_Uniform_Location(Vector2).{value = gl_get_uniform_location_in_shader_program(blur_shader, "texel_step")}, .{0.0, 1.0 / cast(float32) height});
-        }
-        draw_fullscreen_quad(hdr);
+        blur := *blur_renderer;
+        bind_texture_to_unit_selected_by_sampler_uniform(blur, *blur.uniform_bindings.source_texture, bloom_textures[source_index]);
+        step := ifx horizontal then Vector2.{1.0 / cast(float32) width, 0.0}
+            else Vector2.{0.0, 1.0 / cast(float32) height};
+        set_uniform(blur, *blur.uniform_bindings.texel_step, step);
+        render(blur);
 
         horizontal = !horizontal;
     }
@@ -217,16 +177,10 @@ render_bloom :: (using hdr: *HDR_Post_Process) {
     }
 }
 
-draw_fullscreen_quad :: (using hdr: *HDR_Post_Process) {
-    gl_bind_vertex_array(fullscreen_vertex_array);
-    gl_draw_vertices_from_bound_vertex_array(.TRIANGLES, 0, 6);
-    gl_unbind_vertex_array();
-}
-
 deinit :: (using hdr: *HDR_Post_Process) {
     delete_framebuffer_textures(hdr);
-    if fullscreen_vertex_array != 0 gl_delete_vertex_array(fullscreen_vertex_array);
-    if bright_extract_shader != 0 gl_delete_shader_program(bright_extract_shader);
-    if blur_shader != 0 gl_delete_shader_program(blur_shader);
-    if tone_map_shader != 0 gl_delete_shader_program(tone_map_shader);
+    deinit(*tone_map_renderer);
+    deinit(*blur_renderer);
+    deinit(*bright_extract_renderer);
+    hdr.* = .{};
 }

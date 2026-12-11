@@ -3,9 +3,6 @@
 #import "File";
 #import "Process";
 
-// Loading this file runs the legacy GLSL include preprocessor first.
-#load "../shaders/compile_shaders.jai";
-
 run_opengl_shader_generation_tool :: (source_path: string, output_name: string, arguments: [] string = .[]) {
     output_directory := tprint("%../../../../.build/opengl_shader_tools/", #filepath);
     make_directory_if_it_does_not_exist(output_directory, recursive = true);
@@ -53,7 +50,7 @@ run_opengl_shader_generation_tool :: (source_path: string, output_name: string, 
 #run {
     set_build_options_dc(.{do_output = false});
     run_opengl_shader_generation_tool(
-        tprint("%../../virtual_gpu_rendering/tools/generate_shaders.jai", #filepath),
+        tprint("%../../virtual_gpu_rendering/generate_shaders.jai", #filepath),
         "generate_virtual_gpu_shaders",
         string.["modules/tbx/opengl/shaders/generated", "modules/tbx/opengl/shaders/programs"]
     );

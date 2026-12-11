@@ -16,8 +16,7 @@ GRID_CLIP_DEPTH_OFFSET_BACK ::  0.00025;
 GRID_CLIP_DEPTH_OFFSET_FRONT :: -0.00020;
 
 init :: (using grid: *Camera_Infinite_Grid) {
-    init(*renderer); // we literally just use the renderer to auto compile the shader program, we don't touch anything else.
-
+    assert(init(*renderer), "Failed to initialize the grid renderer");
 }
 
 deinit :: (using grid: *Camera_Infinite_Grid) {
@@ -31,8 +30,6 @@ render :: (using grid: *Camera_Infinite_Grid,
            plane: Grid_Plane = .XZ,
            grid_size: float32 = 100.0,
            place_at_far_depth := false) {
-
-    gl_bind_shader_program(renderer.shader_program_gl_handle);
 
     // The grid is an overlay over the completed scene depth. LEQUAL lets the
     // far-plane orthographic grid appear over cleared depth while all scene
@@ -50,15 +47,10 @@ render :: (using grid: *Camera_Infinite_Grid,
     set_uniform(*renderer, *renderer.uniform_bindings.grid_plane, cast(s32) plane);
     set_uniform(*renderer, *renderer.uniform_bindings.grid_at_far_depth, place_at_far_depth);
 
-    // bind the empty vao and draw 6 vertices (two triangles).
-    // the vertex shader uses gl_vertexid to index into hardcoded
-    // positions and indices, no vertex buffers needed.
-    gl_bind_vertex_array(renderer.vertex_attribute_array_gl_handle);
-
     if place_at_far_depth {
         set_uniform(*renderer, *renderer.uniform_bindings.grid_clip_depth_offset, 0.0);
         set_uniform(*renderer, *renderer.uniform_bindings.grid_pass_alpha, 1.0);
-        gl_draw_vertices_from_bound_vertex_array(.TRIANGLES, 0, 6);
+        render(*renderer);
     } else {
         for pass_index: 0..GRID_DEPTH_PASS_COUNT - 1 {
             // Four iterations begin at t={0,.25,.5,.75}. Leaving the final
@@ -70,12 +62,9 @@ render :: (using grid: *Camera_Infinite_Grid,
             pass_alpha := 1.0 / cast(float32) (1 << pass_index);
             set_uniform(*renderer, *renderer.uniform_bindings.grid_clip_depth_offset, depth_offset);
             set_uniform(*renderer, *renderer.uniform_bindings.grid_pass_alpha, pass_alpha);
-            gl_draw_vertices_from_bound_vertex_array(.TRIANGLES, 0, 6);
+            render(*renderer);
         }
     }
-
-    gl_unbind_vertex_array();
-    gl_unbind_shader_program();
 
     // Restore the standard scene-rendering state expected by later passes.
     gl_set_depth_writes(GL_TRUE);
