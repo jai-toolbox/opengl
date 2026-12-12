@@ -2,6 +2,13 @@
 // do not edit manually.
 
 #scope_file
+vertex_source :: #import "tbx/virtual_gpu_rendering/shaders/simple_passes";
+fragment_source :: #import "tbx/virtual_gpu_rendering/shaders/simple_passes";
+#scope_export
+Transform_Position_Color_Alpha_original_vertex_shader :: vertex_source.transform_alpha_vertex_shader;
+Transform_Position_Color_Alpha_original_fragment_shader :: fragment_source.alpha_fragment_shader;
+
+#scope_file
 Uniform_Bindings :: struct {
     transform: Cached_Uniform(Matrix4);
 }
@@ -28,8 +35,8 @@ Transform_Position_Color_Alpha_Renderer :: struct {
 
 
 init :: (using renderer : *Transform_Position_Color_Alpha_Renderer) -> bool {
-    vertex_shader_source := #run read_entire_file(tprint("%../shaders/out/transform_position_color_alpha.vert", #filepath));
-    fragment_shader_source := #run read_entire_file(tprint("%../shaders/out/color_alpha.frag", #filepath));
+    vertex_shader_source := Transform_Position_Color_Alpha_Vertex_Source;
+    fragment_shader_source := Transform_Position_Color_Alpha_Fragment_Source;
 
     if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
     init_buffers_no_data(renderer);
@@ -356,3 +363,64 @@ unbuffer_object :: (renderer: *Transform_Position_Color_Alpha_Renderer, renderab
 queue_render :: (using renderer: *Transform_Position_Color_Alpha_Renderer, renderable: Transform_Position_Color_Alpha_Renderable) {
     queue_render(*renderer.psr, renderable.object_index);
 }
+
+Transform_Position_Color_Alpha_Vertex_Source :: #string END_Transform_Position_Color_Alpha_Vertex_Source
+#version 330 core
+// Generated from Jai procedure transform_alpha_vertex_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec3 position;
+in vec4 passthrough_rgba_color;
+out vec4 passthrough_tint_rgba;
+uniform mat4 transform;
+
+void main() {
+    gl_Position = (transform * vec4(position.x, position.y, position.z, 1.0));
+    passthrough_tint_rgba = passthrough_rgba_color;
+}
+
+END_Transform_Position_Color_Alpha_Vertex_Source
+
+Transform_Position_Color_Alpha_Fragment_Source :: #string END_Transform_Position_Color_Alpha_Fragment_Source
+#version 330 core
+// Generated from Jai procedure alpha_fragment_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec4 passthrough_tint_rgba;
+layout(location=0) out vec4 gpu_rendering_pipeline_stage_attachment_color;
+
+void main() {
+    gpu_rendering_pipeline_stage_attachment_color = passthrough_tint_rgba;
+}
+
+END_Transform_Position_Color_Alpha_Fragment_Source

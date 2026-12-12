@@ -2,9 +2,15 @@
 // do not edit manually.
 
 #scope_file
+vertex_source :: #import "tbx/virtual_gpu_rendering/shaders/lit_color";
+fragment_source :: #import "tbx/virtual_gpu_rendering/shaders/lit_color";
+#scope_export
+Lit_Color_original_vertex_shader :: vertex_source.lit_color_vertex_shader;
+Lit_Color_original_fragment_shader :: fragment_source.lit_color_fragment_shader;
+
+#scope_file
 Uniform_Bindings :: struct {
     angle: Cached_Uniform(float32);
-    camera_position: Cached_Uniform(Vector3);
     light_direction: Cached_Uniform(Vector3);
     ambient: Cached_Uniform(float32);
 }
@@ -26,8 +32,8 @@ Lit_Color_Renderer :: struct {
 
 
 init :: (using renderer : *Lit_Color_Renderer) -> bool {
-    vertex_shader_source := #run read_entire_file(tprint("%../shaders/generated/lit_color.vert", #filepath));
-    fragment_shader_source := #run read_entire_file(tprint("%../shaders/generated/lit_color.frag", #filepath));
+    vertex_shader_source := Lit_Color_Vertex_Source;
+    fragment_shader_source := Lit_Color_Fragment_Source;
 
     if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
     init_buffers_no_data(renderer);
@@ -51,7 +57,6 @@ deinit :: (using renderer : *Lit_Color_Renderer) {
 // Refresh destinations after linking; existing owned CPU values survive a rebind.
 cache_uniform_bindings :: (using renderer:*Lit_Color_Renderer) {
     rebind_cached_uniform(*uniform_bindings.angle,shader_program_gl_handle,"angle");
-    rebind_cached_uniform(*uniform_bindings.camera_position,shader_program_gl_handle,"camera_position");
     rebind_cached_uniform(*uniform_bindings.light_direction,shader_program_gl_handle,"light_direction");
     rebind_cached_uniform(*uniform_bindings.ambient,shader_program_gl_handle,"ambient");
 }
@@ -59,7 +64,6 @@ cache_uniform_bindings :: (using renderer:*Lit_Color_Renderer) {
 // Draws flush automatically. Call explicitly before a manual draw or native readback.
 flush_uniforms :: (renderer:*Lit_Color_Renderer)->bool {
     if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.angle) return false;
-    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.camera_position) return false;
     if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.light_direction) return false;
     if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.ambient) return false;
     return true;
@@ -311,3 +315,86 @@ unbuffer_object :: (renderer: *Lit_Color_Renderer, renderable: *Lit_Color_Render
 queue_render :: (using renderer: *Lit_Color_Renderer, renderable: Lit_Color_Renderable) {
     queue_render(*renderer.psr, renderable.object_index);
 }
+
+Lit_Color_Vertex_Source :: #string END_Lit_Color_Vertex_Source
+#version 330 core
+// Generated from Jai procedure lit_color_vertex_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec3 position;
+in vec3 normal;
+in vec3 color;
+out vec3 passthrough_surface_normal;
+out vec3 passthrough_tint;
+uniform float angle;
+
+vec3 jai_rotate_lit_color(vec3 p, float angle) {
+    float cy = cos(angle);
+    float sy = sin(angle);
+    float cx = cos((angle * 0.63));
+    float sx = sin((angle * 0.63));
+    vec3 xz = vec3(((p.x * cy) + (p.z * sy)), p.y, ((-(p.x) * sy) + (p.z * cy)));
+    return vec3(xz.x, ((xz.y * cx) - (xz.z * sx)), ((xz.y * sx) + (xz.z * cx)));
+}
+
+void main() {
+    vec3 p = jai_rotate_lit_color(position, angle);
+    p.z += 4.0;
+    gl_Position = vec4((p.x / p.z), (p.y / p.z), (p.z / 100.0), 1.0);
+    passthrough_surface_normal = normalize(jai_rotate_lit_color(normal, angle));
+    passthrough_tint = color;
+}
+
+END_Lit_Color_Vertex_Source
+
+Lit_Color_Fragment_Source :: #string END_Lit_Color_Fragment_Source
+#version 330 core
+// Generated from Jai procedure lit_color_fragment_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec3 passthrough_surface_normal;
+in vec3 passthrough_tint;
+layout(location=0) out vec4 gpu_rendering_pipeline_stage_attachment_color;
+uniform vec3 light_direction;
+uniform float ambient;
+
+void main() {
+    vec3 n = normalize(passthrough_surface_normal);
+    vec3 l = normalize(light_direction);
+    float diffuse = max(dot(n, l), 0.0);
+    float intensity = clamp((ambient + (diffuse * (1.0 - ambient))), 0.0, 1.0);
+    vec3 color = (passthrough_tint * intensity);
+    gpu_rendering_pipeline_stage_attachment_color = vec4(color.x, color.y, color.z, 1.0);
+}
+
+END_Lit_Color_Fragment_Source

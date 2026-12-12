@@ -2,6 +2,13 @@
 // do not edit manually.
 
 #scope_file
+vertex_source :: #import "tbx/virtual_gpu_rendering/shaders/simple_passes";
+fragment_source :: #import "tbx/virtual_gpu_rendering/shaders/simple_passes";
+#scope_export
+Absolute_Position_Color_original_vertex_shader :: vertex_source.absolute_color_vertex_shader;
+Absolute_Position_Color_original_fragment_shader :: fragment_source.color_fragment_shader;
+
+#scope_file
 Uniform_Bindings :: struct {
     aspect_ratio: Cached_Uniform(Vector2);
 }
@@ -28,8 +35,8 @@ Absolute_Position_Color_Renderer :: struct {
 
 
 init :: (using renderer : *Absolute_Position_Color_Renderer) -> bool {
-    vertex_shader_source := #run read_entire_file(tprint("%../shaders/out/absolute_position_color.vert", #filepath));
-    fragment_shader_source := #run read_entire_file(tprint("%../shaders/out/color.frag", #filepath));
+    vertex_shader_source := Absolute_Position_Color_Vertex_Source;
+    fragment_shader_source := Absolute_Position_Color_Fragment_Source;
 
     if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
     init_buffers_no_data(renderer);
@@ -356,3 +363,75 @@ unbuffer_object :: (renderer: *Absolute_Position_Color_Renderer, renderable: *Ab
 queue_render :: (using renderer: *Absolute_Position_Color_Renderer, renderable: Absolute_Position_Color_Renderable) {
     queue_render(*renderer.psr, renderable.object_index);
 }
+
+Absolute_Position_Color_Vertex_Source :: #string END_Absolute_Position_Color_Vertex_Source
+#version 330 core
+// Generated from Jai procedure absolute_color_vertex_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec3 position;
+in vec3 passthrough_rgb_color;
+out vec3 passthrough_tint_rgb;
+uniform vec2 aspect_ratio;
+
+vec4 jai_ui_aspect_corrected_position(vec3 position, vec2 aspect_ratio) {
+    float aspect = (aspect_ratio.x / aspect_ratio.y);
+    vec4 result = vec4(position.x, position.y, position.z, 1.0);
+    if ((aspect > 1.0)) {
+        result.x /= aspect;
+    } else {
+        result.y *= aspect;
+    }
+    return result;
+}
+
+void main() {
+    gl_Position = jai_ui_aspect_corrected_position(position, aspect_ratio);
+    passthrough_tint_rgb = passthrough_rgb_color;
+}
+
+END_Absolute_Position_Color_Vertex_Source
+
+Absolute_Position_Color_Fragment_Source :: #string END_Absolute_Position_Color_Fragment_Source
+#version 330 core
+// Generated from Jai procedure color_fragment_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec3 passthrough_tint_rgb;
+layout(location=0) out vec4 gpu_rendering_pipeline_stage_attachment_color;
+
+void main() {
+    gpu_rendering_pipeline_stage_attachment_color = vec4(passthrough_tint_rgb.x, passthrough_tint_rgb.y, passthrough_tint_rgb.z, 1.0);
+}
+
+END_Absolute_Position_Color_Fragment_Source

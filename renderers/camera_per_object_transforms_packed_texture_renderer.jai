@@ -2,6 +2,13 @@
 // do not edit manually.
 
 #scope_file
+vertex_source :: #import "tbx/virtual_gpu_rendering/shaders/packed_passes";
+fragment_source :: #import "tbx/virtual_gpu_rendering/shaders/packed_passes";
+#scope_export
+Camera_Per_Object_Transforms_Packed_Texture_original_vertex_shader :: vertex_source.packed_vertex_shader;
+Camera_Per_Object_Transforms_Packed_Texture_original_fragment_shader :: fragment_source.packed_fragment_shader;
+
+#scope_file
 Uniform_Bindings :: struct {
     camera_to_clip: Cached_Uniform(Matrix4);
     world_to_camera: Cached_Uniform(Matrix4);
@@ -33,8 +40,8 @@ Camera_Per_Object_Transforms_Packed_Texture_Renderer :: struct {
 
 
 init :: (using renderer : *Camera_Per_Object_Transforms_Packed_Texture_Renderer) -> bool {
-    vertex_shader_source := #run read_entire_file(tprint("%../shaders/out/camera_per_object_transform_packed_texture.vert", #filepath));
-    fragment_shader_source := #run read_entire_file(tprint("%../shaders/out/packed_texture.frag", #filepath));
+    vertex_shader_source := Camera_Per_Object_Transforms_Packed_Texture_Vertex_Source;
+    fragment_shader_source := Camera_Per_Object_Transforms_Packed_Texture_Fragment_Source;
 
     if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
     init_buffers_no_data(renderer);
@@ -409,3 +416,87 @@ unbuffer_object :: (renderer: *Camera_Per_Object_Transforms_Packed_Texture_Rende
 queue_render :: (using renderer: *Camera_Per_Object_Transforms_Packed_Texture_Renderer, renderable: Camera_Per_Object_Transforms_Packed_Texture_Renderable) {
     queue_render(*renderer.psr, renderable.object_index);
 }
+
+Camera_Per_Object_Transforms_Packed_Texture_Vertex_Source :: #string END_Camera_Per_Object_Transforms_Packed_Texture_Vertex_Source
+#version 330 core
+// Generated from Jai procedure packed_vertex_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec3 position;
+in vec2 passthrough_texture_coordinate;
+in int passthrough_packed_texture_index;
+in int passthrough_packed_texture_bounding_box_index;
+in uint local_to_world_index;
+out vec2 passthrough_uv;
+flat out int passthrough_page;
+flat out int passthrough_bounds_index;
+uniform mat4 camera_to_clip;
+uniform mat4 world_to_camera;
+uniform mat4 local_to_world_matrices[1024];
+
+vec4 jai_camera_object_clip_position(mat4 camera_to_clip, mat4 world_to_camera, mat4 local_to_world, vec3 position) {
+    return (((camera_to_clip * world_to_camera) * local_to_world) * vec4(position.x, position.y, position.z, 1.0));
+}
+
+void main() {
+    gl_Position = jai_camera_object_clip_position(camera_to_clip, world_to_camera, local_to_world_matrices[local_to_world_index], position);
+    passthrough_uv = passthrough_texture_coordinate;
+    passthrough_page = passthrough_packed_texture_index;
+    passthrough_bounds_index = passthrough_packed_texture_bounding_box_index;
+}
+
+END_Camera_Per_Object_Transforms_Packed_Texture_Vertex_Source
+
+Camera_Per_Object_Transforms_Packed_Texture_Fragment_Source :: #string END_Camera_Per_Object_Transforms_Packed_Texture_Fragment_Source
+#version 330 core
+// Generated from Jai procedure packed_fragment_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec2 passthrough_uv;
+flat in int passthrough_page;
+flat in int passthrough_bounds_index;
+layout(location=0) out vec4 gpu_rendering_pipeline_stage_attachment_color;
+uniform TextureUnitSampler2DArray packed_textures;
+uniform TextureUnitSampler1D packed_texture_bounding_boxes;
+
+vec4 jai_sample_packed_channel(TextureUnitSampler2DArray textures, TextureUnitSampler1D bounding_boxes, vec2 uv, int page, int bounds_index) {
+    vec4 bounds = texture(bounding_boxes, (float(bounds_index) / 1024.0));
+    vec2 wrapped = vec2((mod((uv.x - bounds.x), bounds.z) + bounds.x), (mod((uv.y - bounds.y), bounds.w) + bounds.y));
+    return texture(textures, vec3(wrapped.x, wrapped.y, float(page)));
+}
+
+void main() {
+    gpu_rendering_pipeline_stage_attachment_color = jai_sample_packed_channel(packed_textures, packed_texture_bounding_boxes, passthrough_uv, passthrough_page, passthrough_bounds_index);
+}
+
+END_Camera_Per_Object_Transforms_Packed_Texture_Fragment_Source

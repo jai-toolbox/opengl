@@ -2,6 +2,13 @@
 // do not edit manually.
 
 #scope_file
+vertex_source :: #import "tbx/virtual_gpu_rendering/shaders/deferred";
+fragment_source :: #import "tbx/virtual_gpu_rendering/shaders/deferred";
+#scope_export
+Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_original_vertex_shader :: vertex_source.deferred_lighting_vertex_shader;
+Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_original_fragment_shader :: fragment_source.deferred_lighting_fragment_shader;
+
+#scope_file
 Uniform_Bindings :: struct {
     camera_position: Cached_Uniform(Vector3);
     aspect_ratio: Cached_Uniform(Vector2);
@@ -31,8 +38,8 @@ Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Renderer :: str
 
 
 init :: (using renderer : *Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Renderer) -> bool {
-    vertex_shader_source := #run read_entire_file(tprint("%../shaders/out/absolute_position_textured.vert", #filepath));
-    fragment_shader_source := #run read_entire_file(tprint("%../shaders/out/lighting/compute_lighting_from_position_color_normal_textures.frag", #filepath));
+    vertex_shader_source := Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Vertex_Source;
+    fragment_shader_source := Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Fragment_Source;
 
     if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
     init_buffers_no_data(renderer);
@@ -333,3 +340,100 @@ unbuffer_object :: (renderer: *Camera_Per_Object_Transform_Deferred_Lighting_Com
 queue_render :: (using renderer: *Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Renderer, renderable: Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Renderable) {
     queue_render(*renderer.psr, renderable.object_index);
 }
+
+Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Vertex_Source :: #string END_Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Vertex_Source
+#version 330 core
+// Generated from Jai procedure deferred_lighting_vertex_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec3 position;
+in vec4 passthrough_rgba_color;
+in vec2 passthrough_texture_coordinate;
+out vec2 passthrough_uv;
+out vec4 passthrough_tint_rgba;
+uniform vec2 aspect_ratio;
+
+vec4 jai_ui_aspect_corrected_position(vec3 position, vec2 aspect_ratio) {
+    float aspect = (aspect_ratio.x / aspect_ratio.y);
+    vec4 result = vec4(position.x, position.y, position.z, 1.0);
+    if ((aspect > 1.0)) {
+        result.x /= aspect;
+    } else {
+        result.y *= aspect;
+    }
+    return result;
+}
+
+void main() {
+    gl_Position = jai_ui_aspect_corrected_position(position, aspect_ratio);
+    passthrough_uv = passthrough_texture_coordinate;
+    passthrough_tint_rgba = passthrough_rgba_color;
+}
+
+END_Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Vertex_Source
+
+Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Fragment_Source :: #string END_Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Fragment_Source
+#version 330 core
+// Generated from Jai procedure deferred_lighting_fragment_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+struct Deferred_Light {
+    vec3 position;
+    vec3 color;
+};
+in vec2 passthrough_uv;
+layout(location=0) out vec4 gpu_rendering_pipeline_stage_attachment_color;
+uniform TextureUnitSampler2D position_texture;
+uniform TextureUnitSampler2D normal_texture;
+uniform TextureUnitSampler2D color_texture;
+uniform Deferred_Light lights[32];
+uniform vec3 camera_position;
+
+void main() {
+    vec3 position = texture(position_texture, passthrough_uv).xyz;
+    vec3 surface_normal = texture(normal_texture, passthrough_uv).xyz;
+    vec3 color = texture(color_texture, passthrough_uv).xyz;
+    vec3 lighting = (color * 0.1);
+    for (int i = 0, jai_glsl_range_end_0 = 31; i <= jai_glsl_range_end_0; ++i) {
+        Deferred_Light light = lights[i];
+        vec3 light_dir = normalize((light.position - position));
+        float diff = max(dot(surface_normal, light_dir), 0.0);
+        vec3 diffuse = ((color * light.color) * diff);
+        vec3 halfway = normalize((light_dir + camera_position));
+        vec3 specular = (light.color * ((0.5 * pow(max(dot(surface_normal, halfway), 0.0), 64.0)) * diff));
+        lighting += (diffuse + specular);
+    }
+    gpu_rendering_pipeline_stage_attachment_color = vec4(lighting.x, lighting.y, lighting.z, 1.0);
+}
+
+END_Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass_Fragment_Source

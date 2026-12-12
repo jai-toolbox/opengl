@@ -2,13 +2,20 @@
 // do not edit manually.
 
 #scope_file
+vertex_source :: #import "tbx/virtual_gpu_rendering/shaders/light_baked_surface";
+fragment_source :: #import "tbx/virtual_gpu_rendering/shaders/light_baked_surface";
+#scope_export
+Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_original_vertex_shader :: vertex_source.light_baked_vertex_shader;
+Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_original_fragment_shader :: fragment_source.light_baked_depth_fragment_shader;
+
+#scope_file
 Uniform_Bindings :: struct {
     camera_to_clip: Cached_Uniform(Matrix4);
     world_to_camera: Cached_Uniform(Matrix4);
     packed_textures: Cached_Uniform(GL_Texture_Unit);
     packed_texture_bounding_boxes: Cached_Uniform(GL_Texture_Unit);
-    packed_texture_max_mip_level: Cached_Uniform(float32);
     local_to_world_matrices: [1024] Cached_Uniform(Matrix4);
+    packed_texture_max_mip_level: Cached_Uniform(float32);
 }
 #scope_export
 
@@ -43,8 +50,8 @@ Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Renderer ::
 
 
 init :: (using renderer : *Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Renderer) -> bool {
-    vertex_shader_source := #run read_entire_file(tprint("%../shaders/out/camera_per_object_transform_packed_texture_light_baked.vert", #filepath));
-    fragment_shader_source := #run read_entire_file(tprint("%../shaders/out/camera_per_object_transform_packed_texture_light_baked_depth_prepass.frag", #filepath));
+    vertex_shader_source := Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Vertex_Source;
+    fragment_shader_source := Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Fragment_Source;
 
     if !init(*renderer.psr, vertex_shader_source, fragment_shader_source, max_num_elements_in_each_buffer) return false;
     init_buffers_no_data(renderer);
@@ -87,10 +94,10 @@ cache_uniform_bindings :: (using renderer:*Camera_Per_Object_Transform_Packed_Te
     rebind_cached_uniform(*uniform_bindings.world_to_camera,shader_program_gl_handle,"world_to_camera");
     rebind_cached_uniform(*uniform_bindings.packed_textures,shader_program_gl_handle,"packed_textures");
     rebind_cached_uniform(*uniform_bindings.packed_texture_bounding_boxes,shader_program_gl_handle,"packed_texture_bounding_boxes");
-    rebind_cached_uniform(*uniform_bindings.packed_texture_max_mip_level,shader_program_gl_handle,"packed_texture_max_mip_level");
     for i:0..1024-1 {
         rebind_cached_uniform_array_element(*uniform_bindings.local_to_world_matrices[i],shader_program_gl_handle,"local_to_world_matrices",cast(s32)i);
     }
+    rebind_cached_uniform(*uniform_bindings.packed_texture_max_mip_level,shader_program_gl_handle,"packed_texture_max_mip_level");
     if initialize_sampler_units {
     next_unit:GL_Texture_Unit;
     if gl_uniform_binding_is_valid(renderer.uniform_bindings.packed_textures.binding) { set_cached_uniform(shader_program_gl_handle,*renderer.uniform_bindings.packed_textures,next_unit); next_unit += 1; }
@@ -106,7 +113,6 @@ flush_uniforms :: (renderer:*Camera_Per_Object_Transform_Packed_Texture_Light_Ba
     if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.world_to_camera) return false;
     if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.packed_textures) return false;
     if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.packed_texture_bounding_boxes) return false;
-    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.packed_texture_max_mip_level) return false;
     if borrowed_local_to_world_matrices.count {
         if !flush_borrowed_local_to_world_matrices(renderer.shader_program_gl_handle,*renderer.uniform_bindings.local_to_world_matrices,borrowed_local_to_world_matrices) return false;
     } else {
@@ -114,6 +120,7 @@ flush_uniforms :: (renderer:*Camera_Per_Object_Transform_Packed_Texture_Light_Ba
             if !flush_cached_uniform(renderer.shader_program_gl_handle,cached_element_1) return false;
         }
     }
+    if !flush_cached_uniform(renderer.shader_program_gl_handle,*renderer.uniform_bindings.packed_texture_max_mip_level) return false;
     return true;
 }
 
@@ -601,3 +608,203 @@ unbuffer_object :: (renderer: *Camera_Per_Object_Transform_Packed_Texture_Light_
 queue_render :: (using renderer: *Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Renderer, renderable: Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Renderable) {
     queue_render(*renderer.psr, renderable.object_index);
 }
+
+Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Vertex_Source :: #string END_Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Vertex_Source
+#version 330 core
+// Generated from Jai procedure light_baked_vertex_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+in vec3 position;
+in vec3 passthrough_normal;
+in vec4 passthrough_tangent;
+in vec4 passthrough_base_color_and_normal_texture_coordinates;
+in vec4 passthrough_metallic_roughness_and_ambient_occlusion_texture_coordinates;
+in vec4 passthrough_emissive_and_lightmap_texture_coordinates;
+in vec4 passthrough_base_color_factor;
+in vec4 passthrough_material_parameters;
+in vec3 passthrough_emissive_factor;
+in vec2 passthrough_alpha_parameters;
+in uvec4 passthrough_base_color_and_normal_texture_indices;
+in uvec4 passthrough_metallic_roughness_and_ambient_occlusion_texture_indices;
+in uvec4 passthrough_emissive_and_lightmap_texture_indices;
+in uint local_to_world_index;
+out vec3 passthrough_world_position;
+out vec3 passthrough_world_normal;
+out vec4 passthrough_world_tangent;
+out vec2 passthrough_base_uv;
+out vec2 passthrough_normal_uv;
+out vec2 passthrough_metallic_uv;
+out vec2 passthrough_occlusion_uv;
+out vec2 passthrough_emission_uv;
+out vec2 passthrough_lightmap_uv;
+flat out vec4 passthrough_base_factor;
+flat out vec4 passthrough_material_values;
+flat out vec3 passthrough_emission_factor;
+flat out vec2 passthrough_alpha_settings;
+flat out uint passthrough_base_page;
+flat out uint passthrough_base_bounds;
+flat out uint passthrough_normal_page;
+flat out uint passthrough_normal_bounds;
+flat out uint passthrough_metallic_page;
+flat out uint passthrough_metallic_bounds;
+flat out uint passthrough_occlusion_page;
+flat out uint passthrough_occlusion_bounds;
+flat out uint passthrough_emission_page;
+flat out uint passthrough_emission_bounds;
+flat out uint passthrough_lightmap_atlas;
+uniform mat4 camera_to_clip;
+uniform mat4 world_to_camera;
+uniform mat4 local_to_world_matrices[1024];
+
+void main() {
+    mat4 matrix = local_to_world_matrices[local_to_world_index];
+    vec4 local_position = (matrix * vec4(position.x, position.y, position.z, 1.0));
+    vec4 normal = (matrix * vec4(passthrough_normal.x, passthrough_normal.y, passthrough_normal.z, 0.0));
+    vec4 tangent = (matrix * vec4(passthrough_tangent.x, passthrough_tangent.y, passthrough_tangent.z, 0.0));
+    vec3 tangent3 = normalize(tangent.xyz);
+    gl_Position = ((camera_to_clip * world_to_camera) * local_position);
+    passthrough_world_position = local_position.xyz;
+    passthrough_world_normal = normalize(normal.xyz);
+    passthrough_world_tangent = vec4(tangent3.x, tangent3.y, tangent3.z, passthrough_tangent.w);
+    passthrough_base_uv = passthrough_base_color_and_normal_texture_coordinates.xy;
+    passthrough_normal_uv = passthrough_base_color_and_normal_texture_coordinates.zw;
+    passthrough_metallic_uv = passthrough_metallic_roughness_and_ambient_occlusion_texture_coordinates.xy;
+    passthrough_occlusion_uv = passthrough_metallic_roughness_and_ambient_occlusion_texture_coordinates.zw;
+    passthrough_emission_uv = passthrough_emissive_and_lightmap_texture_coordinates.xy;
+    passthrough_lightmap_uv = passthrough_emissive_and_lightmap_texture_coordinates.zw;
+    passthrough_base_factor = passthrough_base_color_factor;
+    passthrough_material_values = passthrough_material_parameters;
+    passthrough_emission_factor = passthrough_emissive_factor;
+    passthrough_alpha_settings = passthrough_alpha_parameters;
+    passthrough_base_page = passthrough_base_color_and_normal_texture_indices.x;
+    passthrough_base_bounds = passthrough_base_color_and_normal_texture_indices.y;
+    passthrough_normal_page = passthrough_base_color_and_normal_texture_indices.z;
+    passthrough_normal_bounds = passthrough_base_color_and_normal_texture_indices.w;
+    passthrough_metallic_page = passthrough_metallic_roughness_and_ambient_occlusion_texture_indices.x;
+    passthrough_metallic_bounds = passthrough_metallic_roughness_and_ambient_occlusion_texture_indices.y;
+    passthrough_occlusion_page = passthrough_metallic_roughness_and_ambient_occlusion_texture_indices.z;
+    passthrough_occlusion_bounds = passthrough_metallic_roughness_and_ambient_occlusion_texture_indices.w;
+    passthrough_emission_page = passthrough_emissive_and_lightmap_texture_indices.x;
+    passthrough_emission_bounds = passthrough_emissive_and_lightmap_texture_indices.y;
+    passthrough_lightmap_atlas = passthrough_emissive_and_lightmap_texture_indices.z;
+}
+
+END_Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Vertex_Source
+
+Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Fragment_Source :: #string END_Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Fragment_Source
+#version 330 core
+// Generated from Jai procedure light_baked_depth_fragment_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
+
+#line 3 0
+struct Shader_Vector2_Gradient {
+    vec2 value;
+    vec2 dx;
+    vec2 dy;
+};
+in vec3 passthrough_world_position;
+in vec3 passthrough_world_normal;
+in vec4 passthrough_world_tangent;
+in vec2 passthrough_base_uv;
+in vec2 passthrough_normal_uv;
+in vec2 passthrough_metallic_uv;
+in vec2 passthrough_occlusion_uv;
+in vec2 passthrough_emission_uv;
+in vec2 passthrough_lightmap_uv;
+flat in vec4 passthrough_base_factor;
+flat in vec4 passthrough_material_values;
+flat in vec3 passthrough_emission_factor;
+flat in vec2 passthrough_alpha_settings;
+flat in uint passthrough_base_page;
+flat in uint passthrough_base_bounds;
+flat in uint passthrough_normal_page;
+flat in uint passthrough_normal_bounds;
+flat in uint passthrough_metallic_page;
+flat in uint passthrough_metallic_bounds;
+flat in uint passthrough_occlusion_page;
+flat in uint passthrough_occlusion_bounds;
+flat in uint passthrough_emission_page;
+flat in uint passthrough_emission_bounds;
+flat in uint passthrough_lightmap_atlas;
+uniform TextureUnitSampler2DArray packed_textures;
+uniform TextureUnitSampler1D packed_texture_bounding_boxes;
+uniform float packed_texture_max_mip_level;
+
+vec4 jai_sample_packed_color(TextureUnitSampler2DArray textures, TextureUnitSampler1D boxes, float max_mip, Shader_Vector2_Gradient tc, int page, int box, vec4 fallback) {
+    if (((page < 0) || (box < 0))) {
+        return fallback;
+    }
+    vec4 bounds = texture(boxes, (float(box) / 1024.0));
+    ivec3 size = textureSize(textures, 0);
+    vec2 atlas = vec2(float(size.x), float(size.y));
+    vec2 gx = (tc.dx * bounds.zw);
+    vec2 gy = (tc.dy * bounds.zw);
+    vec2 px = (gx * atlas);
+    vec2 py = (gy * atlas);
+    float footprint = max(dot(px, px), dot(py, py));
+    float requested = max(float((0.5 * log2(max(footprint, 1.0)))), 0.0);
+    vec2 source_size = max((bounds.zw * atlas), vec2(1.0, 1.0));
+    float region_mip = floor(log2(min(source_size.x, source_size.y)));
+    float mip = min(ceil(requested), min(region_mip, max_mip));
+    vec2 packed_uv = (bounds.xy + (fract(tc.value) * bounds.zw));
+    vec2 inset = ((vec2(0.5, 0.5) * exp2(mip)) / atlas);
+    packed_uv = clamp(packed_uv, (bounds.xy + inset), ((bounds.xy + bounds.zw) - inset));
+    float scale = exp2(min(float((mip - requested)), 0.0));
+    return textureGrad(textures, vec3(packed_uv.x, packed_uv.y, float(page)), (gx * scale), (gy * scale));
+}
+
+vec4 jai_light_baked_texture(TextureUnitSampler2DArray textures, TextureUnitSampler1D boxes, float max_mip, Shader_Vector2_Gradient uv, uint page, uint bounds, vec4 fallback) {
+    if (((page == 0xffffffffu) || (bounds == 0xffffffffu))) {
+        return fallback;
+    }
+    return jai_sample_packed_color(textures, boxes, max_mip, uv, int(page), int(bounds), fallback);
+}
+
+void main() {
+    Shader_Vector2_Gradient gradient_base_uv = Shader_Vector2_Gradient(passthrough_base_uv, dFdx(passthrough_base_uv), dFdy(passthrough_base_uv));
+    Shader_Vector2_Gradient gradient_normal_uv = Shader_Vector2_Gradient(passthrough_normal_uv, dFdx(passthrough_normal_uv), dFdy(passthrough_normal_uv));
+    Shader_Vector2_Gradient gradient_metallic_uv = Shader_Vector2_Gradient(passthrough_metallic_uv, dFdx(passthrough_metallic_uv), dFdy(passthrough_metallic_uv));
+    Shader_Vector2_Gradient gradient_occlusion_uv = Shader_Vector2_Gradient(passthrough_occlusion_uv, dFdx(passthrough_occlusion_uv), dFdy(passthrough_occlusion_uv));
+    Shader_Vector2_Gradient gradient_emission_uv = Shader_Vector2_Gradient(passthrough_emission_uv, dFdx(passthrough_emission_uv), dFdy(passthrough_emission_uv));
+    bool jai_fragment_discarded = false;
+    if ((passthrough_alpha_settings.x != 1.0)) {
+        if (jai_fragment_discarded) discard;
+        return;
+    }
+    vec4 base = jai_light_baked_texture(packed_textures, packed_texture_bounding_boxes, packed_texture_max_mip_level, gradient_base_uv, passthrough_base_page, passthrough_base_bounds, vec4(1.0, 1.0, 1.0, 1.0));
+    if (((base.w * passthrough_base_factor.w) < passthrough_alpha_settings.y)) {
+        jai_fragment_discarded = true;
+    }
+    if (jai_fragment_discarded) discard;
+}
+
+END_Camera_Per_Object_Transform_Packed_Texture_Light_Baked_Depth_Prepass_Fragment_Source
