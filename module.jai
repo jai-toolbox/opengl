@@ -27,7 +27,7 @@ Then for the multi-shader renderable there is also a buffer object / queue rende
 
 #import "Hash_Table";
 #import "tbx/assets";
-#import "tbx/lighting";
+#import "tbx/math";
 
 using #import "tbx/opengl/wrapper";
 #load "texture_filtering.jai";
