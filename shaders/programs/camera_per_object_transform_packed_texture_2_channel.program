@@ -1,4 +1,9 @@
 Shader_Program_Metadata.{
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/camera_per_object_transform_packed_texture_2_channel.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/packed_texture_2_channel.frag"
+    name = "Camera_Per_Object_Transform_Packed_Texture_2_Channel",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_packed_texture_2_channel.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_packed_texture_2_channel.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/packed_passes", name = "packed_two_channel_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/packed_passes", name = "packed_two_channel_fragment_shader"},
+    embed_shader_sources = true,
+    per_object_transforms = true,
 }

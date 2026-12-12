@@ -1,4 +1,9 @@
 Shader_Program_Metadata.{
-    vertex_shader_path   = "modules/tbx/opengl/shaders/out/camera_per_object_transform_pbr_packed_texture_skeletal_animation.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/pbr_packed_texture.frag",
+    name = "Camera_Per_Object_Transform_Pbr_Packed_Texture_Skeletal_Animation",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_pbr_packed_texture_skeletal_animation.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_pbr_packed_texture_skeletal_animation.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/pbr_packed_vertex", name = "skeletal_pbr_packed_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/pbr_packed", name = "packed_pbr_fragment_shader"},
+    embed_shader_sources = true,
+    per_object_transforms = true,
 }

@@ -1,4 +1,9 @@
 Shader_Program_Metadata.{
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/camera_per_object_transform_object_id.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/object_id.frag",
+    name = "Camera_Per_Object_Transform_Object_Id",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_object_id.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_object_id.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "object_id_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "object_id_fragment_shader"},
+    embed_shader_sources = true,
+    per_object_transforms = true,
 }

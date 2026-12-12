@@ -1,4 +1,8 @@
 Shader_Program_Metadata.{
-    vertex_shader_path   = "modules/tbx/opengl/shaders/out/absolute_position_textured.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/lighting/compute_lighting_from_position_color_normal_textures.frag"
+    name = "Camera_Per_Object_Transform_Deferred_Lighting_Compute_Light_Pass",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_deferred_lighting_compute_light_pass.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_deferred_lighting_compute_light_pass.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/deferred", name = "deferred_lighting_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/deferred", name = "deferred_lighting_fragment_shader"},
+    embed_shader_sources = true,
 }

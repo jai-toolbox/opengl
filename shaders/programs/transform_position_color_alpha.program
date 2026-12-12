@@ -1,5 +1,9 @@
 Shader_Program_Metadata.{
+    name = "Transform_Position_Color_Alpha",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/transform_position_color_alpha.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/transform_position_color_alpha.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "transform_alpha_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "alpha_fragment_shader"},
+    embed_shader_sources = true,
     immediate_mode_support = true,
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/transform_position_color_alpha.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/color_alpha.frag"
 }

@@ -1,5 +1,9 @@
 Shader_Program_Metadata.{
+    name = "Transform_Msdf_Text",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/transform_msdf_text.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/transform_msdf_text.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "transform_text_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "text_fragment_shader"},
+    embed_shader_sources = true,
     immediate_mode_support = true,
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/transform_position_textured.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/multi_channel_signed_distance_field_text.frag"
 }

@@ -1,27 +1,39 @@
 #version 330 core
+// Generated from Jai procedure absolute_color_vertex_shader.
+// GLSL source 1 is tbx/virtual_gpu_rendering/glsl/better_api.glsl.
+#line 1 1
+// These macros give the native GLSL sampler types more descriptive names.
+// They are naming aliases. A sampler uniform holds a texture-unit index,
+// and its sampler type selects the matching target binding on that unit.
+#ifndef TBX_BETTER_API_GLSL
+#define TBX_BETTER_API_GLSL
+#define TextureUnitSampler1D sampler1D
+#define TextureUnitSampler2D sampler2D
+#define TextureUnitSampler3D sampler3D
+#define TextureUnitSampler2DArray sampler2DArray
+#define TextureUnitSamplerCube samplerCube
+#define TextureUnitSamplerCubeArray samplerCubeArray
+#define TextureUnitSamplerBuffer samplerBuffer
+#endif
 
-struct Absolute_Position_Color_Vertex {
-    vec3 position;
-    vec3 color;
-};
+#line 3 0
+in vec3 position;
+in vec3 passthrough_rgb_color;
+out vec3 passthrough_tint_rgb;
+uniform vec2 aspect_ratio;
 
-uniform mat4 transform;
-
-layout(location = 0) in vec3 position;
-layout(location = 1) in vec3 color;
-
-out vec3 v_color;
-
-Absolute_Position_Color_Vertex run_vertex_shader(Absolute_Position_Color_Vertex input) {
-    Absolute_Position_Color_Vertex output = input;
-    vec4 p = (transform * vec4(input.position.x, input.position.y, input.position.z, 1.0));
-    output.position = vec3(p.x, p.y, p.z);
-    return output;
+vec4 jai_ui_aspect_corrected_position(vec3 position, vec2 aspect_ratio) {
+    float aspect = (aspect_ratio.x / aspect_ratio.y);
+    vec4 result = vec4(position.x, position.y, position.z, 1.0);
+    if ((aspect > 1.0)) {
+        result.x /= aspect;
+    } else {
+        result.y *= aspect;
+    }
+    return result;
 }
 
 void main() {
-    Absolute_Position_Color_Vertex input_vertex = Absolute_Position_Color_Vertex(position, color);
-    Absolute_Position_Color_Vertex output_vertex = run_vertex_shader(input_vertex);
-    v_color = output_vertex.color;
-    gl_Position = vec4(output_vertex.position, 1.0);
+    gl_Position = jai_ui_aspect_corrected_position(position, aspect_ratio);
+    passthrough_tint_rgb = passthrough_rgb_color;
 }

@@ -1,0 +1,8 @@
+Shader_Program_Metadata.{
+    name = "Skybox_Shader",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/skybox.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/skybox.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/skybox", name = "skybox_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/skybox", name = "skybox_fragment_shader"},
+    embed_shader_sources = true,
+}

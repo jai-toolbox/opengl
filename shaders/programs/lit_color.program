@@ -1,4 +1,8 @@
 Shader_Program_Metadata.{
+    name = "Lit_Color",
     vertex_shader_path = "modules/tbx/opengl/shaders/generated/lit_color.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/generated/lit_color.frag"
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/lit_color.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/lit_color", name = "lit_color_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/lit_color", name = "lit_color_fragment_shader"},
+    embed_shader_sources = true,
 }

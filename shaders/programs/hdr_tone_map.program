@@ -1,0 +1,10 @@
+Shader_Program_Metadata.{
+    name = "Hdr_Tone_Map",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/hdr_tone_map.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/hdr_tone_map.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/hdr_post_process", name = "hdr_fullscreen_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/hdr_post_process", name = "hdr_tone_fragment_shader"},
+    embed_shader_sources = true,
+    vertex_shader_supplies_geometry = true,
+    vertex_count = 6,
+}

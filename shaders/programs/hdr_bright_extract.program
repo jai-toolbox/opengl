@@ -1,0 +1,10 @@
+Shader_Program_Metadata.{
+    name = "Hdr_Bright_Extract",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/hdr_bright_extract.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/hdr_bright_extract.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/hdr_post_process", name = "hdr_fullscreen_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/hdr_post_process", name = "hdr_bright_fragment_shader"},
+    embed_shader_sources = true,
+    vertex_shader_supplies_geometry = true,
+    vertex_count = 6,
+}

@@ -1,5 +1,9 @@
 Shader_Program_Metadata.{
+    name = "Absolute_Position_Color",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/absolute_position_color.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/absolute_position_color.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "absolute_color_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "color_fragment_shader"},
+    embed_shader_sources = true,
     immediate_mode_support = true,
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/absolute_position_color.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/color.frag"
 }

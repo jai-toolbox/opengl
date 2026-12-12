@@ -1,0 +1,9 @@
+Shader_Program_Metadata.{
+    name = "Ui_Image",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/ui_image.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/ui_image.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/ui", name = "ui_image_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/ui", name = "ui_image_fragment_shader"},
+    embed_shader_sources = true,
+    immediate_mode_support = true,
+}

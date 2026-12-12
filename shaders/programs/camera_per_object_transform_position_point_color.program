@@ -1,5 +1,9 @@
 Shader_Program_Metadata.{
-    vertex_shader_path = "modules/tbx/opengl/shaders/out/camera_per_object_transform_position_point_color.vert",
-    fragment_shader_path = "modules/tbx/opengl/shaders/out/position_point_color.frag",
-    primitive_mode = GL_POINTS,
+    name = "Camera_Per_Object_Transform_Position_Point_Color",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_position_point_color.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/camera_per_object_transform_position_point_color.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "point_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "point_fragment_shader"},
+    embed_shader_sources = true,
+    per_object_transforms = true,
 }

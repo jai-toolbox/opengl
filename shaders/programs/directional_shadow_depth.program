@@ -1,0 +1,9 @@
+Shader_Program_Metadata.{
+    name = "Directional_Shadow_Depth",
+    vertex_shader_path = "modules/tbx/opengl/shaders/generated/directional_shadow_depth.vert",
+    fragment_shader_path = "modules/tbx/opengl/shaders/generated/directional_shadow_depth.frag",
+    original_vertex_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/simple_passes", name = "shadow_depth_vertex_shader"},
+    original_fragment_shader = .{module_name = "tbx/virtual_gpu_rendering/shaders/selection_depth", name = "selection_depth_fragment_shader"},
+    embed_shader_sources = true,
+    per_object_transforms = true,
+}
