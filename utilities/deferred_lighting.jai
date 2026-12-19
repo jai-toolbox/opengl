@@ -111,7 +111,7 @@ init :: (using deferred_lighting : *Deferred_Lighting, width: s32, height: s32) 
     gl_attach_renderbuffer_to_framebuffer_bound_to_binding_target(.FRAMEBUFFER, .DEPTH_ATTACHMENT, depth_render_buffer);
 
     // document what it means for a framebuffer to not be complete
-    if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE {
+    if gl_get_status_of_framebuffer_bound_to_binding_target(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE {
         log("Framebuffer not complete!");
     }
 
@@ -154,7 +154,7 @@ render :: (using deferred_lighting: *Deferred_Lighting, camera_position: Vector3
 
 render_geometry_pass :: (using deferred_lighting: *Deferred_Lighting) {
     gl_bind_framebuffer_to_binding_target(.FRAMEBUFFER, deferred_lighting_frame_buffer);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    gl_clear_color_and_depth_buffers();
 
     render(*geometry_pass_renderer);
 
@@ -162,7 +162,7 @@ render_geometry_pass :: (using deferred_lighting: *Deferred_Lighting) {
 }
 
 render_lighting_pass :: (using deferred_lighting: *Deferred_Lighting, camera_position: Vector3) {
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    gl_clear_color_and_depth_buffers();
 
     // this is usually know as the g-buffer, or geometry buffer
     gl_set_active_texture_unit(0);
@@ -188,11 +188,8 @@ copy_depth_information_into_default_framebuffer :: (using deferred_lighting: *De
     gl_bind_framebuffer_to_binding_target(.READ_FRAMEBUFFER, deferred_lighting_frame_buffer);
     gl_bind_default_framebuffer(.DRAW_FRAMEBUFFER);
 
-    glBlitFramebuffer(
-        0, 0, xx window_width, xx window_height,
-        0, 0, xx window_width, xx window_height,
-        GL_DEPTH_BUFFER_BIT, GL_NEAREST
-    );
+    gl_blit_bound_framebuffers(.{0,0,xx window_width,xx window_height},
+        .{0,0,xx window_width,xx window_height},GL_DEPTH_BUFFER_BIT,.NEAREST);
 
     gl_bind_default_framebuffer(.FRAMEBUFFER);
 }

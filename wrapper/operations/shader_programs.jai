@@ -29,6 +29,16 @@ gl_get_program_integer_parameter :: (
     glGetProgramiv(cast(GLuint) shader_program, parameter_name, value);
 }
 
+gl_get_shader_integer_parameter :: (shader:GL_Shader_Handle,parameter:GLenum,value:*GLint) {
+    glGetShaderiv(cast(GLuint)shader,parameter,value);
+}
+gl_get_shader_information_log :: (shader:GL_Shader_Handle,capacity:GLsizei,length:*GLsizei,bytes:*GLchar) {
+    glGetShaderInfoLog(cast(GLuint)shader,capacity,length,bytes);
+}
+gl_get_shader_program_information_log :: (program:GL_Shader_Program_Handle,capacity:GLsizei,length:*GLsizei,bytes:*GLchar) {
+    glGetProgramInfoLog(cast(GLuint)program,capacity,length,bytes);
+}
+
 gl_bind_shader_program :: (program: GL_Shader_Program_Handle) {
     if gl_state && gl_state.active_state_recording && gl_state.state_recording_suppression==0 {
         recording:=gl_state.active_state_recording;

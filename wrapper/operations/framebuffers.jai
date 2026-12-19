@@ -379,3 +379,19 @@ gl_read_pixels_from_bound_read_framebuffer :: (
 gl_set_pixel_readback_row_alignment :: (alignment: GLint) {
     gl_set_integer_pixel_storage_parameter(GL_PACK_ALIGNMENT, alignment);
 }
+
+// Copies pixels only; framebuffer bindings and other tracked state stay intact.
+gl_blit_bound_framebuffers :: (
+    source:GL_Viewport_Rectangle, destination:GL_Viewport_Rectangle,
+    mask:GLbitfield, filter:GL_Texture_Magnification_Filter,
+) {
+    glBlitFramebuffer(source.x,source.y,source.x+cast(GLint)source.width,source.y+cast(GLint)source.height,
+        destination.x,destination.y,destination.x+cast(GLint)destination.width,destination.y+cast(GLint)destination.height,
+        mask,cast(GLenum)filter);
+}
+
+gl_get_integer_parameter_for_bound_framebuffer_attachment :: (
+    target:GL_Framebuffer_Binding_Target, attachment:GLenum, parameter:GLenum, value:*GLint,
+) {
+    glGetFramebufferAttachmentParameteriv(cast(GLenum)target,attachment,parameter,value);
+}

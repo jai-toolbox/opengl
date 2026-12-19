@@ -281,7 +281,7 @@ opengl_ui_render_target_ensure_size :: (
     gl_bind_framebuffer_to_binding_target(.FRAMEBUFFER, framebuffer);
     gl_attach_2d_texture_image_to_framebuffer_bound_to_binding_target(.FRAMEBUFFER, .COLOR_ATTACHMENT0, .TEXTURE_2D, color_texture, 0);
     gl_attach_renderbuffer_to_framebuffer_bound_to_binding_target(.FRAMEBUFFER, .DEPTH_ATTACHMENT, depth_buffer);
-    complete := glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    complete := gl_get_status_of_framebuffer_bound_to_binding_target(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     if !complete {
         opengl_ui_render_target_deinit(backend_user_data, target);
         return false;

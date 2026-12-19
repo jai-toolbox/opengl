@@ -43,7 +43,7 @@ create_environment_reflections :: (source: Cubemap, face_size: s32 = 128) -> Env
 
     gl_bind_texture_to_binding_target_of_active_texture_unit(.TEXTURE_CUBE_MAP, source.texture_gl_handle);
     source_size: GLint;
-    glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_POSITIVE_X, 0, GL_TEXTURE_WIDTH, *source_size);
+    gl_get_integer_parameter_for_texture_level_bound_to_binding_target_of_active_texture_unit(GL_TEXTURE_CUBE_MAP_POSITIVE_X, 0, GL_TEXTURE_WIDTH, *source_size);
     if source_size <= 0 return result, false;
     result.mip_count = reflection_capture_mip_count(face_size);
     result.cubemap.texture_gl_handle = gl_create_texture(.TEXTURE_CUBE_MAP);

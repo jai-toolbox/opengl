@@ -124,8 +124,7 @@ GL_Budgeter :: struct {
 gl_copy_texture_array_page :: (budgeter: *GL_Budgeter, source: GL_Texture_Handle(.TEXTURE_2D_ARRAY), destination: GL_Texture_Handle(.TEXTURE_2D_ARRAY),
     mip: GLint, page: GLint, side: GLsizei) {
     if !budgeter {
-        gl.glCopyImageSubData(cast(GLuint) source.value, GL_TEXTURE_2D_ARRAY, mip, 0, 0, page,
-            cast(GLuint) destination.value, GL_TEXTURE_2D_ARRAY, mip, 0, 0, page, side, side, 1);
+        gl_copy_texture_image_region(source,mip,0,0,page,destination,mip,0,0,page,side,side,1);
         return;
     }
     operation := GL_Budgeted_Operation.{
@@ -884,9 +883,8 @@ gl_process_one_budgeted_operation :: (budgeter: *GL_Budgeter) {
             gl_budgeted_discard_stale_texture_operation(budgeter, operation);
             return;
         }
-        gl.glCopyImageSubData(cast(GLuint) operation.source_texture.value, GL_TEXTURE_2D_ARRAY,
-            operation.mipmap_level, 0, 0, operation.z_offset,
-            cast(GLuint) destination.value, GL_TEXTURE_2D_ARRAY,
+        gl_copy_texture_image_region(operation.source_texture,
+            operation.mipmap_level, 0, 0, operation.z_offset, destination,
             operation.mipmap_level, 0, 0, operation.z_offset,
             operation.width, operation.height, 1);
         gl_budgeted_finish_operation(budgeter, operation);

@@ -51,7 +51,7 @@ resize :: (using hdr: *HDR_Post_Process, new_width: s32, new_height: s32) {
 
     gl_set_draw_buffer_for_bound_draw_framebuffer(.COLOR_ATTACHMENT0);
 
-    if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE {
+    if gl_get_status_of_framebuffer_bound_to_binding_target(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE {
         log_error("HDR scene framebuffer is incomplete");
     }
 
@@ -61,7 +61,7 @@ resize :: (using hdr: *HDR_Post_Process, new_width: s32, new_height: s32) {
         bloom_textures[i] = create_hdr_color_texture(width, height, true);
         gl_attach_2d_texture_image_to_framebuffer_bound_to_binding_target(.FRAMEBUFFER, .COLOR_ATTACHMENT0, .TEXTURE_2D, bloom_textures[i], 0);
 
-        if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE {
+        if gl_get_status_of_framebuffer_bound_to_binding_target(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE {
             log_error("HDR bloom framebuffer % is incomplete", i);
         }
     }
@@ -116,7 +116,7 @@ begin_hdr_scene :: (using hdr: *HDR_Post_Process, clear_color: Vector4) {
     gl_bind_framebuffer_to_binding_target(.FRAMEBUFFER, scene_framebuffer);
     gl_set_viewport_rectangle(0, 0, xx width, xx height);
     gl_set_color_buffer_clear_value(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    gl_clear_color_and_depth_buffers();
 }
 
 render_hdr_to_default :: (using hdr: *HDR_Post_Process) {
@@ -129,7 +129,7 @@ render_hdr_to_default :: (using hdr: *HDR_Post_Process) {
 
     gl_bind_default_framebuffer(.FRAMEBUFFER);
     gl_set_viewport_rectangle(0, 0, xx width, xx height);
-    glClear(GL_COLOR_BUFFER_BIT);
+    gl_clear_color_buffer();
 
     renderer := *tone_map_renderer;
     bind_texture_to_unit_selected_by_sampler_uniform(renderer, *renderer.uniform_bindings.hdr_scene_texture, scene_color_texture);
@@ -146,7 +146,7 @@ render_hdr_to_default :: (using hdr: *HDR_Post_Process) {
 
 render_bloom :: (using hdr: *HDR_Post_Process) {
     gl_bind_framebuffer_to_binding_target(.FRAMEBUFFER, bloom_framebuffers[0]);
-    glClear(GL_COLOR_BUFFER_BIT);
+    gl_clear_color_buffer();
 
     bright := *bright_extract_renderer;
     bind_texture_to_unit_selected_by_sampler_uniform(bright, *bright.uniform_bindings.hdr_scene_texture, scene_color_texture);
@@ -159,7 +159,7 @@ render_bloom :: (using hdr: *HDR_Post_Process) {
         source_index := ifx horizontal then 0 else 1;
 
         gl_bind_framebuffer_to_binding_target(.FRAMEBUFFER, bloom_framebuffers[target_index]);
-        glClear(GL_COLOR_BUFFER_BIT);
+        gl_clear_color_buffer();
         blur := *blur_renderer;
         bind_texture_to_unit_selected_by_sampler_uniform(blur, *blur.uniform_bindings.source_texture, bloom_textures[source_index]);
         step := ifx horizontal then Vector2.{1.0 / cast(float32) width, 0.0}
@@ -173,7 +173,7 @@ render_bloom :: (using hdr: *HDR_Post_Process) {
     if (blur_iterations % 2) != 0 {
         gl_bind_framebuffer_to_binding_target(.READ_FRAMEBUFFER, bloom_framebuffers[1]);
         gl_bind_framebuffer_to_binding_target(.DRAW_FRAMEBUFFER, bloom_framebuffers[0]);
-        glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        gl_blit_bound_framebuffers(.{0,0,xx width,xx height},.{0,0,xx width,xx height},GL_COLOR_BUFFER_BIT,.LINEAR);
     }
 }
 

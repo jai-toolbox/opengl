@@ -135,12 +135,12 @@ This means that the local_to_world index can just be the number of objects you'v
 
 check_compile_errors :: (shader : GL_Shader_Handle) -> success: bool, info_log : string {
     success : s32;
-    glGetShaderiv (cast(GLuint) shader, GL_COMPILE_STATUS, *success);
+    gl_get_shader_integer_parameter(shader, GL_COMPILE_STATUS, *success);
     if !success {
         info_len : s32;
-        glGetShaderiv (cast(GLuint) shader, GL_INFO_LOG_LENGTH, *info_len);
+        gl_get_shader_integer_parameter(shader, GL_INFO_LOG_LENGTH, *info_len);
         info_data := cast (*u8) alloc (info_len,, temp);
-        glGetShaderInfoLog (cast(GLuint) shader, xx info_len, xx *info_len, info_data);
+        gl_get_shader_information_log(shader, xx info_len, xx *info_len, info_data);
         result : string;
         result.data = info_data;
         result.count = info_len;
@@ -153,12 +153,12 @@ check_compile_errors :: (shader : GL_Shader_Handle) -> success: bool, info_log :
 
 check_link_errors :: (program : GL_Shader_Program_Handle) -> success: bool, info_log : string {
     success : s32;
-    glGetProgramiv (cast(GLuint) program, GL_LINK_STATUS, *success);
+    gl_get_program_integer_parameter(program, GL_LINK_STATUS, *success);
     if !success {
         info_len : s32;
-        glGetProgramiv (cast(GLuint) program, GL_INFO_LOG_LENGTH, *info_len);
+        gl_get_program_integer_parameter(program, GL_INFO_LOG_LENGTH, *info_len);
         info_data := cast (*u8) alloc (info_len,, temp);
-        glGetProgramInfoLog (cast(GLuint) program, xx info_len, xx *info_len, info_data);
+        gl_get_shader_program_information_log(program, xx info_len, xx *info_len, info_data);
         result : string;
         result.data = info_data;
         result.count = info_len;

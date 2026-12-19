@@ -329,6 +329,7 @@ gl_get_integer_state_parameter :: (parameter_name: GLenum, value: *GLint) {
 }
 
 gl_get_boolean_state_parameter :: glGetBooleanv;
+gl_get_error :: glGetError;
 
 // Fallback for generic state inspection; ordinary queries are named in drawing.jai.
 gl_is_capability_enabled :: glIsEnabled;

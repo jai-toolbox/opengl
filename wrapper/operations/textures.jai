@@ -281,6 +281,31 @@ gl_get_integer_parameter_for_texture_level_bound_to_binding_target_of_active_tex
     );
 }
 
+// GPU contents are live readbacks rather than entries in the context mirror.
+gl_read_image_from_texture_bound_to_binding_target_of_active_texture_unit :: (
+    target:GLenum, level:GLint, format:GLenum, pixel_type:GLenum, pixels:*void,
+) {
+    glGetTexImage(target,level,format,pixel_type,pixels);
+}
+
+gl_read_compressed_image_from_texture_bound_to_binding_target_of_active_texture_unit :: (
+    target:GLenum, level:GLint, pixels:*void,
+) {
+    glGetCompressedTexImage(target,level,pixels);
+}
+
+// Texture contents change, while image allocation and context bindings do not.
+gl_copy_texture_image_region :: (
+    source:GL_Texture_Handle($Source), source_level:GLint, sx:GLint, sy:GLint, sz:GLint,
+    destination:GL_Texture_Handle($Destination), destination_level:GLint, dx:GLint, dy:GLint, dz:GLint,
+    width:GLsizei, height:GLsizei, depth:GLsizei,
+) -> bool {
+    if gl_texture_object_generation(source)==0 || gl_texture_object_generation(destination)==0 return false;
+    glCopyImageSubData(source.value,cast(GLenum)Source,source_level,sx,sy,sz,
+        destination.value,cast(GLenum)Destination,destination_level,dx,dy,dz,width,height,depth);
+    return true;
+}
+
 gl_define_1d_image_for_texture_bound_to_binding_target_of_active_texture_unit :: (
     binding_target: GLenum,
     mipmap_level: GLint,
